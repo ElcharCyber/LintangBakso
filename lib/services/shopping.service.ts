@@ -1,4 +1,3 @@
-
 import { apiRequest } from '@/lib/api';
 import type {
   ShoppingListData,
@@ -8,12 +7,31 @@ import type {
 
 const SHOPPING_ENDPOINT = '/api/shopping';
 
+export type ShoppingStatusFilter = 'all' | 'pending' | 'purchased';
+
+export interface ShoppingQueryParams {
+  date?: string;
+  status?: ShoppingStatusFilter;
+}
+
 /**
- * Mengambil daftar belanja.
+ * Mengambil daftar belanja dengan filter opsional.
  * GET /api/shopping
  */
-export async function getShoppingList(): Promise<ShoppingListData> {
-  return apiRequest<ShoppingListData>(SHOPPING_ENDPOINT, {
+export async function getShoppingList(
+  params: ShoppingQueryParams = {},
+): Promise<ShoppingListData> {
+  const query = new URLSearchParams();
+
+  if (params.date) query.set('date', params.date);
+  if (params.status) query.set('status', params.status);
+
+  const queryString = query.toString();
+  const url = queryString
+    ? `${SHOPPING_ENDPOINT}?${queryString}`
+    : SHOPPING_ENDPOINT;
+
+  return apiRequest<ShoppingListData>(url, {
     method: 'GET',
     cache: 'no-store',
   });

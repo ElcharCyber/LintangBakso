@@ -1,2 +1,806 @@
-// Parsing file (5 MB, CSV/XLSX), hash, cocokkan menu, simpan batch
-export {};
+import { createHash } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
+import type { SupabaseServerClient } from '@/lib/api-helpers';
+import type { SalesUploadResult } from '@/lib/types';
+
+export type UploadDetail = {
+  field?: string;
+  message: string;
+};
+
+export class UploadServiceError extends Error {
+  code: 'CONFLICT' | 'VALIDATION_ERROR' | 'INTERNAL_ERROR';
+  status: 409 | 422 | 500;
+  details?: UploadDetail[];
+
+  constructor(
+    code: 'CONFLICT' | 'VALIDATION_ERROR' | 'INTERNAL_ERROR',
+    message: string,
+    status: 409 | 422 | 500,
+    details?: UploadDetail[],
+  ) {
+    super(message);
+    this.name = 'UploadServiceError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+class FileParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FileParseError';
+  }
+}
+
+type MenuRecord = {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+};
+
+type ValidatedSaleRow = {
+  menu_id: string;
+  sale_date: string;
+  quantity: number;
+  revenue: number;
+};
+
+const MENU_NAME_HEADERS = new Set([
+  'nama_menu',
+  'menu_name',
+  'menuname',
+  'menu',
+  'nama_item',
+  'item_name',
+  'item',
+  'produk',
+  'nama_produk',
+]);
+
+const MENU_CODE_HEADERS = new Set([
+  'kode_menu',
+  'menu_code',
+  'menucode',
+  'code',
+  'kode',
+  'sku',
+]);
+
+const QUANTITY_HEADERS = new Set([
+  'quantity',
+  'qty',
+  'jumlah',
+  'jumlah_porsi',
+  'porsi',
+  'terjual',
+]);
+
+const REVENUE_HEADERS = new Set([
+  'revenue',
+  'total',
+  'total_harga',
+  'total_penjualan',
+  'omzet',
+  'pendapatan',
+  'subtotal',
+  'amount',
+]);
+
+const DATE_HEADERS = new Set(['date', 'sale_date', 'tanggal', 'tgl']);
+
+function normalizeHeader(value: string): string {
+  return value
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s.-]+/g, '_')
+    .replace(/[^a-z0-9_]/g, '');
+}
+
+function normalizeMenuText(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function detectCsvDelimiter(firstLine: string): ',' | ';' {
+  let commaCount = 0;
+  let semicolonCount = 0;
+  let inQuotes = false;
+
+  for (let i = 0; i < firstLine.length; i += 1) {
+    const ch = firstLine[i];
+    if (ch === '"') {
+      if (inQuotes && firstLine[i + 1] === '"') {
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes) {
+      if (ch === ',') commaCount += 1;
+      else if (ch === ';') semicolonCount += 1;
+    }
+  }
+
+  return semicolonCount > commaCount ? ';' : ',';
+}
+
+function parseCsvRows(buffer: Buffer): string[][] {
+  const text = buffer
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
+  const firstNonEmptyLine =
+    text.split('\n').find((line) => line.trim().length > 0) ?? '';
+
+  if (!firstNonEmptyLine) {
+    return [];
+  }
+
+  const delimiter = detectCsvDelimiter(firstNonEmptyLine);
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentField = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          currentField += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        currentField += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      currentRow.push(currentField.trim());
+      currentField = '';
+    } else if (ch === '\n') {
+      currentRow.push(currentField.trim());
+      if (currentRow.some((cell) => cell.length > 0)) {
+        rows.push(currentRow);
+      }
+      currentRow = [];
+      currentField = '';
+    } else {
+      currentField += ch;
+    }
+  }
+
+  if (inQuotes) {
+    throw new FileParseError('Format CSV tidak valid (tanda kutip tidak tertutup).');
+  }
+
+  if (currentField.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentField.trim());
+    if (currentRow.some((cell) => cell.length > 0)) {
+      rows.push(currentRow);
+    }
+  }
+
+  return rows;
+}
+
+function decodeXmlEntities(value: string): string {
+  return value
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, dec: string) =>
+      String.fromCodePoint(Number.parseInt(dec, 10)),
+    )
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    );
+}
+
+function extractZipEntries(buffer: Buffer): Map<string, Buffer> {
+  // Cari End of Central Directory (0x06054b50) dari bagian akhir file ZIP.
+  const minOffset = Math.max(0, buffer.length - 65557);
+  let eocdOffset = -1;
+
+  for (let i = buffer.length - 22; i >= minOffset; i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+
+  if (eocdOffset === -1) {
+    throw new FileParseError('File XLSX rusak atau bukan arsip ZIP yang valid.');
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
+
+  if (centralDirOffset >= buffer.length) {
+    throw new FileParseError('Struktur direktori file XLSX tidak valid.');
+  }
+
+  const entries = new Map<string, Buffer>();
+  let cursor = centralDirOffset;
+
+  for (let idx = 0; idx < totalEntries; idx += 1) {
+    if (cursor + 46 > buffer.length || buffer.readUInt32LE(cursor) !== 0x02014b50) {
+      throw new FileParseError('Header direktori file XLSX rusak.');
+    }
+
+    const compressionMethod = buffer.readUInt16LE(cursor + 10);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const fileNameLen = buffer.readUInt16LE(cursor + 28);
+    const extraLen = buffer.readUInt16LE(cursor + 30);
+    const commentLen = buffer.readUInt16LE(cursor + 32);
+    const localHeaderOffset = buffer.readUInt32LE(cursor + 42);
+
+    const fileName = buffer
+      .subarray(cursor + 46, cursor + 46 + fileNameLen)
+      .toString('utf8');
+
+    cursor += 46 + fileNameLen + extraLen + commentLen;
+
+    if (
+      localHeaderOffset + 30 > buffer.length ||
+      buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50
+    ) {
+      throw new FileParseError('Header file lokal XLSX tidak valid.');
+    }
+
+    const localFileNameLen = buffer.readUInt16LE(localHeaderOffset + 26);
+    const localExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + localFileNameLen + localExtraLen;
+    const dataEnd = dataStart + compressedSize;
+
+    if (dataEnd > buffer.length) {
+      throw new FileParseError('Data terkompresi pada file XLSX terpotong.');
+    }
+
+    const rawData = buffer.subarray(dataStart, dataEnd);
+
+    if (compressionMethod === 0) {
+      entries.set(fileName, rawData);
+    } else if (compressionMethod === 8) {
+      try {
+        entries.set(fileName, inflateRawSync(rawData));
+      } catch {
+        throw new FileParseError('Gagal mendekompresi isi file XLSX.');
+      }
+    }
+  }
+
+  return entries;
+}
+
+function parseSharedStrings(xml: string): string[] {
+  const strings: string[] = [];
+  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
+
+  let siMatch: RegExpExecArray | null;
+  while ((siMatch = siRegex.exec(xml)) !== null) {
+    const siBody = siMatch[1];
+    let combined = '';
+    let tMatch: RegExpExecArray | null;
+    tRegex.lastIndex = 0;
+
+    while ((tMatch = tRegex.exec(siBody)) !== null) {
+      combined += decodeXmlEntities(tMatch[1]);
+    }
+
+    strings.push(combined.trim());
+  }
+
+  return strings;
+}
+
+function columnLettersToIndex(ref: string): number {
+  const letters = ref.replace(/[^A-Za-z]/g, '').toUpperCase();
+  let index = 0;
+  for (let i = 0; i < letters.length; i += 1) {
+    index = index * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return Math.max(0, index - 1);
+}
+
+function resolveFirstWorksheetPath(entries: Map<string, Buffer>): string | null {
+  const workbookBuf = entries.get('xl/workbook.xml');
+  const relsBuf = entries.get('xl/_rels/workbook.xml.rels');
+
+  if (workbookBuf && relsBuf) {
+    const workbookXml = workbookBuf.toString('utf8');
+    const relsXml = relsBuf.toString('utf8');
+
+    const sheetMatch = /<sheet\b[^>]*r:id="([^"]+)"/i.exec(workbookXml);
+    if (sheetMatch) {
+      const relId = sheetMatch[1];
+      const relRegex = new RegExp(
+        `<Relationship\\b[^>]*Id="${relId}"[^>]*Target="([^"]+)"`,
+        'i',
+      );
+      const relMatch = relRegex.exec(relsXml);
+      if (relMatch) {
+        const target = relMatch[1].replace(/^\/+/, '');
+        const resolved = target.startsWith('xl/') ? target : `xl/${target}`;
+        if (entries.has(resolved)) {
+          return resolved;
+        }
+      }
+    }
+  }
+
+  if (entries.has('xl/worksheets/sheet1.xml')) {
+    return 'xl/worksheets/sheet1.xml';
+  }
+
+  for (const key of entries.keys()) {
+    if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(key)) {
+      return key;
+    }
+  }
+
+  return null;
+}
+
+function parseXlsxRows(buffer: Buffer): string[][] {
+  const entries = extractZipEntries(buffer);
+  const sheetPath = resolveFirstWorksheetPath(entries);
+
+  if (!sheetPath) {
+    throw new FileParseError('Worksheet tidak ditemukan di dalam file XLSX.');
+  }
+
+  const sheetXml = entries.get(sheetPath)?.toString('utf8') ?? '';
+  if (!sheetXml) {
+    throw new FileParseError('Isi worksheet XLSX kosong atau rusak.');
+  }
+
+  const sharedStringsBuf = entries.get('xl/sharedStrings.xml');
+  const sharedStrings = sharedStringsBuf
+    ? parseSharedStrings(sharedStringsBuf.toString('utf8'))
+    : [];
+
+  const rows: string[][] = [];
+  const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
+  const cellRegex = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+
+  let rowMatch: RegExpExecArray | null;
+  while ((rowMatch = rowRegex.exec(sheetXml)) !== null) {
+    const rowBody = rowMatch[1];
+    const rowValues: string[] = [];
+    let fallbackColIndex = 0;
+
+    let cellMatch: RegExpExecArray | null;
+    cellRegex.lastIndex = 0;
+
+    while ((cellMatch = cellRegex.exec(rowBody)) !== null) {
+      const attrs = cellMatch[1];
+      const cellBody = cellMatch[2];
+
+      const refMatch = /\br="([^"]+)"/.exec(attrs);
+      const colIndex = refMatch
+        ? columnLettersToIndex(refMatch[1])
+        : fallbackColIndex;
+      fallbackColIndex = colIndex + 1;
+
+      const typeMatch = /\bt="([^"]+)"/.exec(attrs);
+      const cellType = typeMatch ? typeMatch[1] : '';
+
+      let cellValue = '';
+
+      if (cellType === 'inlineStr') {
+        const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
+        let tMatch: RegExpExecArray | null;
+        while ((tMatch = tRegex.exec(cellBody)) !== null) {
+          cellValue += decodeXmlEntities(tMatch[1]);
+        }
+      } else {
+        const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(cellBody);
+        const rawVal = vMatch ? decodeXmlEntities(vMatch[1]).trim() : '';
+
+        if (cellType === 's') {
+          const strIndex = Number.parseInt(rawVal, 10);
+          cellValue = Number.isNaN(strIndex) ? '' : (sharedStrings[strIndex] ?? '');
+        } else if (cellType === 'e') {
+          cellValue = '';
+        } else {
+          cellValue = rawVal;
+        }
+      }
+
+      rowValues[colIndex] = cellValue.trim();
+    }
+
+    for (let i = 0; i < rowValues.length; i += 1) {
+      if (rowValues[i] === undefined) rowValues[i] = '';
+    }
+
+    if (rowValues.some((cell) => cell.length > 0)) {
+      rows.push(rowValues);
+    }
+  }
+
+  return rows;
+}
+
+function parseNumericValue(raw: string): number {
+  let cleaned = raw
+    .trim()
+    .replace(/^(rp|idr)\s*/i, '')
+    .replace(/\s+/g, '');
+
+  if (!cleaned) return Number.NaN;
+
+  // Format angka ribuan Indonesia (mis. 1.300.000) atau US (mis. 1,300,000)
+  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, '');
+  } else if (/^\d{1,3}(,\d{3})+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/,/g, '');
+  } else if (/^\d+,\d+$/.test(cleaned)) {
+    cleaned = cleaned.replace(',', '.');
+  }
+
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+export interface ProcessSalesUploadInput {
+  supabase: SupabaseServerClient;
+  userId: string;
+  file: File;
+  reportDate: string;
+}
+
+export async function processSalesUpload({
+  supabase,
+  userId,
+  file,
+  reportDate,
+}: ProcessSalesUploadInput): Promise<SalesUploadResult> {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  const format: 'csv' | 'xlsx' = extension === 'xlsx' ? 'xlsx' : 'csv';
+
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  const fileHash = createHash('sha256').update(buffer).digest('hex');
+
+  // 1. Cek duplikat file_hash pada upload_batches
+  const { data: existingBatch, error: duplicateCheckError } = await supabase
+    .from('upload_batches')
+    .select('id')
+    .eq('file_hash', fileHash)
+    .maybeSingle();
+
+  if (duplicateCheckError) {
+    console.error('[processSalesUpload] Duplicate check error:', duplicateCheckError);
+    throw new UploadServiceError(
+      'INTERNAL_ERROR',
+      'Gagal memeriksa riwayat file unggahan.',
+      500,
+    );
+  }
+
+  if (existingBatch) {
+    throw new UploadServiceError(
+      'CONFLICT',
+      'File laporan APOS ini sudah pernah diunggah sebelumnya (duplikat file_hash).',
+      409,
+    );
+  }
+
+  // 2. Parse file CSV / XLSX
+  let rawRows: string[][];
+  try {
+    rawRows = format === 'xlsx' ? parseXlsxRows(buffer) : parseCsvRows(buffer);
+  } catch (error) {
+    const parseMessage =
+      error instanceof FileParseError
+        ? error.message
+        : 'Format file CSV/XLSX rusak atau tidak dapat dibaca.';
+
+    await supabase.from('upload_batches').insert({
+      uploaded_by: userId,
+      file_name: file.name,
+      format,
+      file_hash: fileHash,
+      total_rows: 0,
+      error_rows: 0,
+      validation_status: 'failed',
+    });
+
+    throw new UploadServiceError('VALIDATION_ERROR', parseMessage, 422, [
+      { field: 'file', message: parseMessage },
+    ]);
+  }
+
+  if (rawRows.length < 2) {
+    const emptyMsg =
+      'File laporan tidak memiliki baris data penjualan untuk diproses.';
+
+    await supabase.from('upload_batches').insert({
+      uploaded_by: userId,
+      file_name: file.name,
+      format,
+      file_hash: fileHash,
+      total_rows: 0,
+      error_rows: 0,
+      validation_status: 'failed',
+    });
+
+    throw new UploadServiceError('VALIDATION_ERROR', emptyMsg, 422, [
+      { field: 'file', message: emptyMsg },
+    ]);
+  }
+
+  // 3. Validasi struktur header kolom wajib
+  const headerRow = rawRows[0].map(normalizeHeader);
+  const dataRows = rawRows.slice(1);
+  const totalRows = dataRows.length;
+
+  const menuNameIdx = headerRow.findIndex((h) => MENU_NAME_HEADERS.has(h));
+  const menuCodeIdx = headerRow.findIndex((h) => MENU_CODE_HEADERS.has(h));
+  const quantityIdx = headerRow.findIndex((h) => QUANTITY_HEADERS.has(h));
+  const revenueIdx = headerRow.findIndex((h) => REVENUE_HEADERS.has(h));
+  const dateIdx = headerRow.findIndex((h) => DATE_HEADERS.has(h));
+
+  const missingColumns: UploadDetail[] = [];
+
+  if (menuNameIdx === -1 && menuCodeIdx === -1) {
+    missingColumns.push({
+      field: 'header',
+      message: 'Kolom nama menu atau kode menu tidak ditemukan.',
+    });
+  }
+  if (quantityIdx === -1) {
+    missingColumns.push({
+      field: 'header',
+      message: 'Kolom jumlah/quantity tidak ditemukan.',
+    });
+  }
+  if (revenueIdx === -1) {
+    missingColumns.push({
+      field: 'header',
+      message: 'Kolom pendapatan/revenue tidak ditemukan.',
+    });
+  }
+
+  if (missingColumns.length > 0) {
+    await supabase.from('upload_batches').insert({
+      uploaded_by: userId,
+      file_name: file.name,
+      format,
+      file_hash: fileHash,
+      total_rows: totalRows,
+      error_rows: totalRows,
+      validation_status: 'failed',
+    });
+
+    throw new UploadServiceError(
+      'VALIDATION_ERROR',
+      'Struktur kolom file CSV/XLSX tidak sesuai format laporan APOS.',
+      422,
+      missingColumns,
+    );
+  }
+
+  // 4. Ambil master menus untuk pencocokan nama atau kode menu
+  const { data: menuRecords, error: menusError } = await supabase
+    .from('menus')
+    .select('id, code, name, is_active');
+
+  if (menusError || !menuRecords) {
+    console.error('[processSalesUpload] Menus fetch error:', menusError);
+    throw new UploadServiceError(
+      'INTERNAL_ERROR',
+      'Gagal memuat master menu untuk validasi data penjualan.',
+      500,
+    );
+  }
+
+  const menuByCode = new Map<string, MenuRecord>();
+  const menuByName = new Map<string, MenuRecord>();
+
+  for (const menu of menuRecords) {
+    if (menu.code) {
+      menuByCode.set(normalizeMenuText(menu.code), menu);
+    }
+    if (menu.name) {
+      menuByName.set(normalizeMenuText(menu.name), menu);
+    }
+  }
+
+  // 5. Validasi tiap baris dan agregasi per (sale_date, menu_id)
+  const rowErrors: UploadDetail[] = [];
+  const aggregatedSales = new Map<string, ValidatedSaleRow>();
+  let invalidRowCount = 0;
+
+  for (let i = 0; i < dataRows.length; i += 1) {
+    const row = dataRows[i];
+    const rowNumber = i + 2; // Baris 1 adalah header
+    const rowField = `row_${rowNumber}`;
+
+    const rawCode = menuCodeIdx !== -1 ? (row[menuCodeIdx] ?? '').trim() : '';
+    const rawName = menuNameIdx !== -1 ? (row[menuNameIdx] ?? '').trim() : '';
+    const rawQty = (row[quantityIdx] ?? '').trim();
+    const rawRevenue = (row[revenueIdx] ?? '').trim();
+    const rawDate = dateIdx !== -1 ? (row[dateIdx] ?? '').trim() : '';
+
+    let matchedMenu: MenuRecord | undefined;
+    if (rawCode) {
+      matchedMenu = menuByCode.get(normalizeMenuText(rawCode));
+    }
+    if (!matchedMenu && rawName) {
+      matchedMenu = menuByName.get(normalizeMenuText(rawName));
+    }
+
+    if (!matchedMenu) {
+      invalidRowCount += 1;
+      rowErrors.push({
+        field: rowField,
+        message: `Baris ${rowNumber}: Menu "${rawName || rawCode || '-'}" tidak ditemukan di master menu.`,
+      });
+      continue;
+    }
+
+    const quantity = parseNumericValue(rawQty);
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      invalidRowCount += 1;
+      rowErrors.push({
+        field: rowField,
+        message: `Baris ${rowNumber}: Jumlah porsi (${rawQty || '-'}) harus bilangan bulat lebih dari 0.`,
+      });
+      continue;
+    }
+
+    const revenue = parseNumericValue(rawRevenue);
+    if (!Number.isFinite(revenue) || revenue < 0) {
+      invalidRowCount += 1;
+      rowErrors.push({
+        field: rowField,
+        message: `Baris ${rowNumber}: Pendapatan (${rawRevenue || '-'}) tidak valid.`,
+      });
+      continue;
+    }
+
+    const saleDate = rawDate || reportDate;
+    if (!isValidIsoDate(saleDate)) {
+      invalidRowCount += 1;
+      rowErrors.push({
+        field: rowField,
+        message: `Baris ${rowNumber}: Format tanggal (${saleDate}) tidak valid (harus YYYY-MM-DD).`,
+      });
+      continue;
+    }
+
+    const key = `${saleDate}::${matchedMenu.id}`;
+    const existing = aggregatedSales.get(key);
+
+    if (existing) {
+      existing.quantity += quantity;
+      existing.revenue += revenue;
+    } else {
+      aggregatedSales.set(key, {
+        menu_id: matchedMenu.id,
+        sale_date: saleDate,
+        quantity,
+        revenue,
+      });
+    }
+  }
+
+  const validRows = Array.from(aggregatedSales.values());
+
+  // 6. Jika seluruh baris tidak valid -> simpan log gagal dan kembalikan 422
+  if (validRows.length === 0) {
+    await supabase.from('upload_batches').insert({
+      uploaded_by: userId,
+      file_name: file.name,
+      format,
+      file_hash: fileHash,
+      total_rows: totalRows,
+      error_rows: invalidRowCount || totalRows,
+      validation_status: 'failed',
+    });
+
+    throw new UploadServiceError(
+      'VALIDATION_ERROR',
+      'Seluruh baris pada file laporan APOS gagal divalidasi.',
+      422,
+      rowErrors.slice(0, 50),
+    );
+  }
+
+  // 7. Simpan batch valid ke upload_batches & baris valid ke daily_sales
+  const { data: createdBatch, error: batchInsertError } = await supabase
+    .from('upload_batches')
+    .insert({
+      uploaded_by: userId,
+      file_name: file.name,
+      format,
+      file_hash: fileHash,
+      total_rows: totalRows,
+      error_rows: invalidRowCount,
+      validation_status: invalidRowCount > 0 ? 'partial' : 'valid',
+    })
+    .select(
+      'id, file_name, format, total_rows, error_rows, uploaded_at, uploaded_by',
+    )
+    .single();
+
+  if (batchInsertError || !createdBatch) {
+    console.error('[processSalesUpload] Batch insert error:', batchInsertError);
+    throw new UploadServiceError(
+      'INTERNAL_ERROR',
+      'Gagal menyimpan metadata batch upload ke database.',
+      500,
+    );
+  }
+
+  const salesPayload = validRows.map((row) => ({
+    batch_id: createdBatch.id,
+    menu_id: row.menu_id,
+    sale_date: row.sale_date,
+    quantity: row.quantity,
+    revenue: row.revenue,
+  }));
+
+  const { error: salesInsertError } = await supabase
+    .from('daily_sales')
+    .insert(salesPayload);
+
+  if (salesInsertError) {
+    console.error('[processSalesUpload] Sales insert error:', salesInsertError);
+    // Rollback batch jika gagal menyimpan daily_sales
+    await supabase.from('upload_batches').delete().eq('id', createdBatch.id);
+
+    if (salesInsertError.code === '23505') {
+      throw new UploadServiceError(
+        'CONFLICT',
+        'Data penjualan untuk tanggal dan menu tersebut sudah tercatat di database.',
+        409,
+      );
+    }
+
+    throw new UploadServiceError(
+      'INTERNAL_ERROR',
+      'Gagal menyimpan baris penjualan ke database.',
+      500,
+    );
+  }
+
+  return {
+    batchId: createdBatch.id,
+    fileName: createdBatch.file_name,
+    format: createdBatch.format,
+    totalRows: createdBatch.total_rows,
+    errorRows: createdBatch.error_rows,
+    processedRows: createdBatch.total_rows - createdBatch.error_rows,
+    uploadedAt: createdBatch.uploaded_at,
+    uploadedBy: createdBatch.uploaded_by,
+  };
+}

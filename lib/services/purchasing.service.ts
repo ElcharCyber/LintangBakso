@@ -1,2 +1,232 @@
-// Hitung BOM: gross, net, pembulatan satuan beli, subtotal, total
-export {};
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { addDaysToIsoDate } from '@/lib/ai';
+import type { Database } from '@/lib/supabase/database.types';
+
+export interface GenerateShoppingListInput {
+  supabase: SupabaseClient<Database>;
+  targetDate: string;
+  runId: string | null;
+  predictedQtyByMenu: Map<string, number>;
+}
+
+export interface GenerateShoppingListOutput {
+  purchaseListId: string;
+  totalCost: number;
+  itemCount: number;
+  isStockFallbackZero: boolean;
+  fallbacks: string[];
+}
+
+export async function generateShoppingListForDate({
+  supabase,
+  targetDate,
+  runId,
+  predictedQtyByMenu,
+}: GenerateShoppingListInput): Promise<GenerateShoppingListOutput> {
+  const fallbacks: string[] = [];
+
+  if (predictedQtyByMenu.size === 0) {
+    throw new Error(
+      `Tidak ada proyeksi permintaan menu untuk tanggal ${targetDate}.`,
+    );
+  }
+
+  const [ingredientsRes, recipesRes] = await Promise.all([
+    supabase
+      .from('ingredients')
+      .select(
+        'id, name, conversion_factor, purchase_unit, estimated_price, is_active',
+      )
+      .eq('is_active', true),
+    supabase
+      .from('recipe_items')
+      .select('menu_id, ingredient_id, quantity_per_portion'),
+  ]);
+
+  if (ingredientsRes.error) {
+    throw new Error(
+      `Gagal membaca master bahan baku: ${ingredientsRes.error.message}`,
+    );
+  }
+  if (recipesRes.error) {
+    throw new Error(
+      `Gagal membaca komposisi resep (BOM): ${recipesRes.error.message}`,
+    );
+  }
+
+  const ingredientMap = new Map(
+    (ingredientsRes.data ?? []).map((item) => [item.id, item]),
+  );
+
+  // 1. Hitung kebutuhan kotor (gross requirement) per bahan baku
+  const grossByIngredient = new Map<string, number>();
+
+  for (const recipe of recipesRes.data ?? []) {
+    const predictedQty = predictedQtyByMenu.get(recipe.menu_id) ?? 0;
+    if (predictedQty <= 0) continue;
+
+    if (!ingredientMap.has(recipe.ingredient_id)) continue;
+
+    const requirement =
+      predictedQty * (Number(recipe.quantity_per_portion) || 0);
+    if (requirement <= 0) continue;
+
+    grossByIngredient.set(
+      recipe.ingredient_id,
+      (grossByIngredient.get(recipe.ingredient_id) ?? 0) + requirement,
+    );
+  }
+
+  // 2. Ambil sisa stok fisik dari daily_inventory_inputs (targetDate - 1, lalu input terbaru)
+  const prevDate = addDaysToIsoDate(targetDate, -1);
+
+  const { data: prevDayInputs, error: prevDayError } = await supabase
+    .from('daily_inventory_inputs')
+    .select('ingredient_id, physical_stock, created_at')
+    .eq('stock_date', prevDate)
+    .order('created_at', { ascending: false });
+
+  if (prevDayError) {
+    throw new Error(
+      `Gagal membaca input stok malam (${prevDate}): ${prevDayError.message}`,
+    );
+  }
+
+  const stockByIngredient = new Map<string, number>();
+  for (const input of prevDayInputs ?? []) {
+    if (!stockByIngredient.has(input.ingredient_id)) {
+      stockByIngredient.set(
+        input.ingredient_id,
+        Number(input.physical_stock) || 0,
+      );
+    }
+  }
+
+  if (stockByIngredient.size === 0) {
+    const { data: latestInputs, error: latestError } = await supabase
+      .from('daily_inventory_inputs')
+      .select('ingredient_id, physical_stock, stock_date, created_at')
+      .lt('stock_date', targetDate)
+      .order('stock_date', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (latestError) {
+      throw new Error(
+        `Gagal membaca riwayat stok terbaru: ${latestError.message}`,
+      );
+    }
+
+    for (const input of latestInputs ?? []) {
+      if (!stockByIngredient.has(input.ingredient_id)) {
+        stockByIngredient.set(
+          input.ingredient_id,
+          Number(input.physical_stock) || 0,
+        );
+      }
+    }
+  }
+
+  let isStockFallbackZero = false;
+
+  if (stockByIngredient.size === 0 && grossByIngredient.size > 0) {
+    isStockFallbackZero = true;
+    fallbacks.push(
+      `missing_stock_fallback_zero: Input stok fisik untuk ${prevDate} tidak ditemukan, sisa stok diasumsikan 0.`,
+    );
+  }
+
+  // 3. Hitung kebutuhan bersih (net), pembulatan ke satuan beli, dan subtotal
+  const itemRows: Database['public']['Tables']['purchase_list_items']['Insert'][] =
+    [];
+  let totalCost = 0;
+
+  for (const [ingredientId, rawGross] of grossByIngredient.entries()) {
+    const ingredient = ingredientMap.get(ingredientId);
+    if (!ingredient) continue;
+
+    let remainingStock = stockByIngredient.get(ingredientId);
+    if (remainingStock === undefined) {
+      remainingStock = 0;
+      if (!isStockFallbackZero) {
+        isStockFallbackZero = true;
+        fallbacks.push(
+          `missing_stock_fallback_zero: Sebagian bahan tidak memiliki catatan stok untuk ${prevDate}, sisa stok diasumsikan 0.`,
+        );
+      }
+    }
+
+    const grossRequirement = Number(rawGross.toFixed(2));
+    const netRequirement = Number(
+      Math.max(0, grossRequirement - remainingStock).toFixed(2),
+    );
+
+    const conversionFactor = Math.max(
+      1,
+      Number(ingredient.conversion_factor) || 1,
+    );
+    const purchaseQuantity =
+      netRequirement > 0 ? Math.ceil(netRequirement / conversionFactor) : 0;
+
+    const unitPrice = Number(ingredient.estimated_price) || 0;
+    const estimatedSubtotal = Math.round(purchaseQuantity * unitPrice);
+
+    totalCost += estimatedSubtotal;
+
+    itemRows.push({
+      purchase_list_id: '', // diisi setelah header purchase_lists dibuat
+      ingredient_id: ingredientId,
+      gross_requirement: grossRequirement,
+      remaining_stock: remainingStock,
+      net_requirement: netRequirement,
+      purchase_quantity: purchaseQuantity,
+      purchase_unit: ingredient.purchase_unit,
+      estimated_subtotal: estimatedSubtotal,
+      is_bought: false,
+    });
+  }
+
+  // 4. Simpan ke purchase_lists dan purchase_list_items
+  const { data: createdList, error: listInsertError } = await supabase
+    .from('purchase_lists')
+    .insert({
+      run_id: runId,
+      purchase_date: targetDate,
+      total_cost: totalCost,
+      status: 'draft',
+      is_stock_fallback_zero: isStockFallbackZero,
+    })
+    .select('id')
+    .single();
+
+  if (listInsertError || !createdList) {
+    throw new Error(
+      `Gagal menyimpan daftar belanja: ${listInsertError?.message ?? 'Unknown error'}`,
+    );
+  }
+
+  if (itemRows.length > 0) {
+    const payload = itemRows.map((row) => ({
+      ...row,
+      purchase_list_id: createdList.id,
+    }));
+
+    const { error: itemsInsertError } = await supabase
+      .from('purchase_list_items')
+      .insert(payload);
+
+    if (itemsInsertError) {
+      await supabase.from('purchase_lists').delete().eq('id', createdList.id);
+      throw new Error(
+        `Gagal menyimpan item daftar belanja: ${itemsInsertError.message}`,
+      );
+    }
+  }
+
+  return {
+    purchaseListId: createdList.id,
+    totalCost,
+    itemCount: itemRows.length,
+    isStockFallbackZero,
+    fallbacks,
+  };
+}
