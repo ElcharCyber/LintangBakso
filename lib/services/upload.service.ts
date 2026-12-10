@@ -518,12 +518,11 @@ export async function processSalesUpload({
   const buffer = Buffer.from(arrayBuffer);
   const fileHash = createHash('sha256').update(buffer).digest('hex');
 
-  // 1. Cek duplikat file_hash pada upload_batches
-  const { data: existingBatch, error: duplicateCheckError } = await supabase
+  // 1. Cek duplikat file_hash pada upload_batches (hanya tolak jika batch sebelumnya sukses/completed)
+  const { data: existingBatches, error: duplicateCheckError } = await supabase
     .from('upload_batches')
-    .select('id')
-    .eq('file_hash', fileHash)
-    .maybeSingle();
+    .select('id, validation_status')
+    .eq('file_hash', fileHash);
 
   if (duplicateCheckError) {
     console.error('[processSalesUpload] Duplicate check error:', duplicateCheckError);
@@ -534,7 +533,11 @@ export async function processSalesUpload({
     );
   }
 
-  if (existingBatch) {
+  const hasSuccessfulBatch = (existingBatches ?? []).some(
+    (batch) => (batch.validation_status ?? '').toLowerCase() !== 'failed',
+  );
+
+  if (hasSuccessfulBatch) {
     throw new UploadServiceError(
       'CONFLICT',
       'File laporan APOS ini sudah pernah diunggah sebelumnya (duplikat file_hash).',
@@ -542,7 +545,11 @@ export async function processSalesUpload({
     );
   }
 
-  // 2. Parse file CSV / XLSX
+  const failedBatchIds = (existingBatches ?? [])
+    .filter((batch) => (batch.validation_status ?? '').toLowerCase() === 'failed')
+    .map((batch) => batch.id);
+
+  // 2. Parse file CSV / XLSX terlebih dahulu sebelum membuat record di upload_batches
   let rawRows: string[][];
   try {
     rawRows = format === 'xlsx' ? parseXlsxRows(buffer) : parseCsvRows(buffer);
@@ -551,16 +558,6 @@ export async function processSalesUpload({
       error instanceof FileParseError
         ? error.message
         : 'Format file CSV/XLSX rusak atau tidak dapat dibaca.';
-
-    await supabase.from('upload_batches').insert({
-      uploaded_by: userId,
-      file_name: file.name,
-      format,
-      file_hash: fileHash,
-      total_rows: 0,
-      error_rows: 0,
-      validation_status: 'failed',
-    });
 
     throw new UploadServiceError('VALIDATION_ERROR', parseMessage, 422, [
       { field: 'file', message: parseMessage },
@@ -571,22 +568,12 @@ export async function processSalesUpload({
     const emptyMsg =
       'File laporan tidak memiliki baris data penjualan untuk diproses.';
 
-    await supabase.from('upload_batches').insert({
-      uploaded_by: userId,
-      file_name: file.name,
-      format,
-      file_hash: fileHash,
-      total_rows: 0,
-      error_rows: 0,
-      validation_status: 'failed',
-    });
-
     throw new UploadServiceError('VALIDATION_ERROR', emptyMsg, 422, [
       { field: 'file', message: emptyMsg },
     ]);
   }
 
-  // 3. Validasi struktur header kolom wajib
+  // 3. Validasi struktur header kolom wajib sebelum insert ke upload_batches
   const headerRow = rawRows[0].map(normalizeHeader);
   const dataRows = rawRows.slice(1);
   const totalRows = dataRows.length;
@@ -619,16 +606,6 @@ export async function processSalesUpload({
   }
 
   if (missingColumns.length > 0) {
-    await supabase.from('upload_batches').insert({
-      uploaded_by: userId,
-      file_name: file.name,
-      format,
-      file_hash: fileHash,
-      total_rows: totalRows,
-      error_rows: totalRows,
-      validation_status: 'failed',
-    });
-
     throw new UploadServiceError(
       'VALIDATION_ERROR',
       'Struktur kolom file CSV/XLSX tidak sesuai format laporan APOS.',
@@ -744,27 +721,31 @@ export async function processSalesUpload({
 
   const validRows = Array.from(aggregatedSales.values());
 
-  // 6. Jika seluruh baris tidak valid -> simpan log gagal dan kembalikan 422
-  if (validRows.length === 0) {
-    await supabase.from('upload_batches').insert({
-      uploaded_by: userId,
-      file_name: file.name,
-      format,
-      file_hash: fileHash,
-      total_rows: totalRows,
-      error_rows: invalidRowCount || totalRows,
-      validation_status: 'failed',
-    });
-
+  // 6. Jika terdapat baris yang gagal validasi -> tolak tanpa membuat record upload_batches agar file_hash tidak terkunci
+  if (invalidRowCount > 0 || validRows.length === 0) {
     throw new UploadServiceError(
       'VALIDATION_ERROR',
-      'Seluruh baris pada file laporan APOS gagal divalidasi.',
+      validRows.length === 0
+        ? 'Seluruh baris pada file laporan APOS gagal divalidasi.'
+        : 'Terdapat baris pada file laporan APOS yang gagal divalidasi.',
       422,
       rowErrors.slice(0, 50),
     );
   }
 
-  // 7. Simpan batch valid ke upload_batches & baris valid ke daily_sales
+  // 7. Bersihkan record upload_batches lama yang berstatus failed (jika ada) agar upload ulang tidak bentrok constraint file_hash
+  if (failedBatchIds.length > 0) {
+    const { error: cleanupError } = await supabase
+      .from('upload_batches')
+      .delete()
+      .in('id', failedBatchIds);
+
+    if (cleanupError) {
+      console.warn('[processSalesUpload] Failed batch cleanup warning:', cleanupError);
+    }
+  }
+
+  // 8. Simpan batch valid ke upload_batches & baris valid ke daily_sales
   const { data: createdBatch, error: batchInsertError } = await supabase
     .from('upload_batches')
     .insert({
@@ -773,8 +754,8 @@ export async function processSalesUpload({
       format,
       file_hash: fileHash,
       total_rows: totalRows,
-      error_rows: invalidRowCount,
-      validation_status: invalidRowCount > 0 ? 'partial' : 'valid',
+      error_rows: 0,
+      validation_status: 'valid',
     })
     .select(
       'id, file_name, format, total_rows, error_rows, uploaded_at, uploaded_by',
@@ -804,8 +785,15 @@ export async function processSalesUpload({
 
   if (salesInsertError) {
     console.error('[processSalesUpload] Sales insert error:', salesInsertError);
-    // Rollback batch jika gagal menyimpan daily_sales
-    await supabase.from('upload_batches').delete().eq('id', createdBatch.id);
+    // Rollback batch jika gagal menyimpan daily_sales agar file_hash tidak terkunci
+    const { error: rollbackError } = await supabase
+      .from('upload_batches')
+      .delete()
+      .eq('id', createdBatch.id);
+
+    if (rollbackError) {
+      console.error('[processSalesUpload] Batch rollback error:', rollbackError);
+    }
 
     if (salesInsertError.code === '23505') {
       throw new UploadServiceError(
