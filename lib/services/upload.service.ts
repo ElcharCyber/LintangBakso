@@ -46,6 +46,8 @@ type ValidatedSaleRow = {
   sale_date: string;
   quantity: number;
   revenue: number;
+  status: 'sale' | 'refund';
+  refund_reason: string | null;
 };
 
 const MENU_NAME_HEADERS = [
@@ -101,6 +103,24 @@ const DATE_HEADERS = [
   'tanggal_transaksi',
   'tanggal',
   'tgl',
+] as const;
+
+const IS_REFUND_HEADERS = ['is_refund', 'isrefund'] as const;
+
+const EVENT_TYPE_HEADERS = [
+  'event_type',
+  'eventtype',
+  'transaction_type',
+  'tipe_transaksi',
+] as const;
+
+const REFUND_REASON_HEADERS = [
+  'reason_of_refund',
+  'reason_raw',
+  'refund_reason',
+  'reason',
+  'alasan_refund',
+  'alasan',
 ] as const;
 
 function findHeaderIndex(
@@ -460,10 +480,23 @@ function parseXlsxRows(buffer: Buffer): string[][] {
 }
 
 function parseNumericValue(raw: string): number {
-  let cleaned = raw
-    .trim()
-    .replace(/^(rp|idr)\s*/i, '')
-    .replace(/\s+/g, '');
+  let cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) return Number.NaN;
+
+  let sign = 1;
+  if (cleaned.startsWith('-')) {
+    sign = -1;
+    cleaned = cleaned.slice(1);
+  } else if (cleaned.startsWith('+')) {
+    cleaned = cleaned.slice(1);
+  }
+
+  cleaned = cleaned.replace(/^(rp|idr)/i, '');
+
+  if (cleaned.startsWith('-')) {
+    sign *= -1;
+    cleaned = cleaned.slice(1);
+  }
 
   if (!cleaned) return Number.NaN;
 
@@ -477,7 +510,20 @@ function parseNumericValue(raw: string): number {
   }
 
   const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
+  return Number.isFinite(parsed) ? sign * parsed : Number.NaN;
+}
+
+function isTruthyRefundFlag(raw: string): boolean {
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1';
+}
+
+function parseRefundReason(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'tidak ada') {
+    return null;
+  }
+  return trimmed;
 }
 
 function extractIsoDate(rawValue: string): string {
@@ -583,6 +629,9 @@ export async function processSalesUpload({
   const quantityIdx = findHeaderIndex(headerRow, QUANTITY_HEADERS);
   const revenueIdx = findHeaderIndex(headerRow, REVENUE_HEADERS);
   const dateIdx = findHeaderIndex(headerRow, DATE_HEADERS);
+  const isRefundIdx = findHeaderIndex(headerRow, IS_REFUND_HEADERS);
+  const eventTypeIdx = findHeaderIndex(headerRow, EVENT_TYPE_HEADERS);
+  const refundReasonIdx = findHeaderIndex(headerRow, REFUND_REASON_HEADERS);
 
   const missingColumns: UploadDetail[] = [];
 
@@ -655,6 +704,11 @@ export async function processSalesUpload({
     const rawQty = (row[quantityIdx] ?? '').trim();
     const rawRevenue = (row[revenueIdx] ?? '').trim();
     const rawDate = dateIdx !== -1 ? (row[dateIdx] ?? '').trim() : '';
+    const rawIsRefund = isRefundIdx !== -1 ? (row[isRefundIdx] ?? '').trim() : '';
+    const rawEventType =
+      eventTypeIdx !== -1 ? (row[eventTypeIdx] ?? '').trim().toLowerCase() : '';
+    const rawRefundReason =
+      refundReasonIdx !== -1 ? (row[refundReasonIdx] ?? '') : '';
 
     let matchedMenu: MenuRecord | undefined;
     if (rawCode) {
@@ -673,18 +727,23 @@ export async function processSalesUpload({
       continue;
     }
 
-    const quantity = parseNumericValue(rawQty);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
+    const parsedQuantity = parseNumericValue(rawQty);
+    if (!Number.isInteger(parsedQuantity) || parsedQuantity === 0) {
       invalidRowCount += 1;
       rowErrors.push({
         field: rowField,
-        message: `Baris ${rowNumber}: Jumlah porsi (${rawQty || '-'}) harus bilangan bulat lebih dari 0.`,
+        message: `Baris ${rowNumber}: Jumlah porsi (${rawQty || '-'}) harus bilangan bulat bukan nol.`,
       });
       continue;
     }
 
-    const revenue = parseNumericValue(rawRevenue);
-    if (!Number.isFinite(revenue) || revenue < 0) {
+    const isRefund =
+      parsedQuantity < 0 ||
+      isTruthyRefundFlag(rawIsRefund) ||
+      rawEventType === 'refund';
+
+    const parsedRevenue = parseNumericValue(rawRevenue);
+    if (!Number.isFinite(parsedRevenue) || (!isRefund && parsedRevenue < 0)) {
       invalidRowCount += 1;
       rowErrors.push({
         field: rowField,
@@ -703,18 +762,32 @@ export async function processSalesUpload({
       continue;
     }
 
-    const key = `${saleDate}::${matchedMenu.id}`;
+    const status: 'sale' | 'refund' = isRefund ? 'refund' : 'sale';
+    const quantity = Math.abs(parsedQuantity);
+    const revenue = Math.abs(parsedRevenue);
+    const refundReason = isRefund ? parseRefundReason(rawRefundReason) : null;
+
+    const key = `${saleDate}::${matchedMenu.id}::${status}`;
     const existing = aggregatedSales.get(key);
 
     if (existing) {
       existing.quantity += quantity;
       existing.revenue += revenue;
+      if (status === 'refund' && refundReason) {
+        if (!existing.refund_reason) {
+          existing.refund_reason = refundReason;
+        } else if (!existing.refund_reason.split('; ').includes(refundReason)) {
+          existing.refund_reason = `${existing.refund_reason}; ${refundReason}`;
+        }
+      }
     } else {
       aggregatedSales.set(key, {
         menu_id: matchedMenu.id,
         sale_date: saleDate,
         quantity,
         revenue,
+        status,
+        refund_reason: refundReason,
       });
     }
   }
@@ -777,6 +850,8 @@ export async function processSalesUpload({
     sale_date: row.sale_date,
     quantity: row.quantity,
     revenue: row.revenue,
+    status: row.status,
+    refund_reason: row.refund_reason,
   }));
 
   const { error: salesInsertError } = await supabase

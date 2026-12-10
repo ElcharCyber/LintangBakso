@@ -124,6 +124,8 @@ export type Database = {
           sale_date: string;
           quantity: number;
           revenue: number;
+          status: 'sale' | 'refund';
+          refund_reason: string | null;
           created_at: string;
         };
         Insert: {
@@ -133,6 +135,8 @@ export type Database = {
           sale_date: string;
           quantity: number;
           revenue: number;
+          status?: 'sale' | 'refund';
+          refund_reason?: string | null;
           created_at?: string;
         };
         Update: {
@@ -142,6 +146,8 @@ export type Database = {
           sale_date?: string;
           quantity?: number;
           revenue?: number;
+          status?: 'sale' | 'refund';
+          refund_reason?: string | null;
           created_at?: string;
         };
         Relationships: [

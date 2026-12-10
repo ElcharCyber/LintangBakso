@@ -15,6 +15,7 @@ type DailySaleQueryRow = {
   menu_id: string;
   quantity: number;
   revenue: number;
+  status: 'sale' | 'refund' | null;
   menus: JoinedMenuRow | JoinedMenuRow[] | null;
 };
 
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
     let query = auth.supabase
       .from('daily_sales')
       .select(
-        'id, sale_date, menu_id, quantity, revenue, menus!inner(id, name, category)',
+        'id, sale_date, menu_id, quantity, revenue, status, menus!inner(id, name, category)',
       )
       .order('sale_date', { ascending: false })
       .order('created_at', { ascending: false });
@@ -96,9 +97,16 @@ export async function GET(request: NextRequest) {
 
       const quantity = Number(row.quantity) || 0;
       const revenue = Number(row.revenue) || 0;
+      const isRefund = row.status === 'refund';
 
-      totalPortions += quantity;
-      totalRevenue += revenue;
+      // Jumlah porsi terjual hanya menghitung transaksi status 'sale';
+      // total pendapatan bersih menghitung status 'sale' dikurangi 'refund'.
+      if (!isRefund) {
+        totalPortions += quantity;
+        totalRevenue += revenue;
+      } else {
+        totalRevenue -= revenue;
+      }
 
       allSales.push({
         id: row.id,
@@ -106,8 +114,8 @@ export async function GET(request: NextRequest) {
         menuId: row.menu_id,
         menuName: menu.name,
         category: menu.category,
-        quantity,
-        revenue,
+        quantity: isRefund ? 0 : quantity,
+        revenue: isRefund ? -revenue : revenue,
       });
     }
 

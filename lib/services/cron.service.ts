@@ -194,6 +194,7 @@ async function runForecastingStage(
   const { data: salesRows, error: salesError } = await supabase
     .from('daily_sales')
     .select('menu_id, sale_date, quantity')
+    .eq('status', 'sale')
     .gte('sale_date', historyStartDate)
     .lte('sale_date', historyEndDate);
 
