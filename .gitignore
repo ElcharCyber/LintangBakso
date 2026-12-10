@@ -41,3 +41,11 @@ yarn-error.log*
 next-env.d.ts
 
 tsconfig.tsbuildinfo
+
+*.backup
+backups/
+diff-ai.txt
+.env*
+
+__pycache__/
+*.pyc

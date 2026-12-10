@@ -1,4 +1,4 @@
-
+﻿
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -73,28 +73,27 @@ export default function TrendsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCommodityName, setSelectedCommodityName] = useState('');
 
-  const loadTrends = useCallback(async () => {
-    try {
-      setLoading(true);
-      setErrorMessage('');
+const loadTrends = useCallback(async () => {
+  try {
+    setLoading(true);
+    setErrorMessage('');
 
-      const response = await getMarketTrends();
+    const response = await getMarketTrends();
 
-      setData(response.data);
-      setMeta(response.meta);
-    } catch (error) {
-      setData(null);
-      setMeta(undefined);
-
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Gagal mengambil data tren pasar.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    setData(response.data);
+    setMeta(response.meta);
+  } catch (error) {
+    // Pertahankan data dan metadata sebelumnya.
+    // Jangan menghapus data ketika refresh gagal.
+    setErrorMessage(
+      error instanceof Error
+        ? error.message
+        : 'Gagal mengambil data tren pasar.',
+    );
+  } finally {
+    setLoading(false);
+  }
+}, []);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -188,14 +187,23 @@ export default function TrendsPage() {
             )}
           </section>
 
-          {loading && (
+          {data && errorMessage && (
+            <div className="radar-inline-error" role="alert">
+              <AlertCircle size={17} />
+              <span>
+                Gagal memperbarui data. Informasi sebelumnya tetap ditampilkan.
+                Detail: {errorMessage}
+              </span>
+            </div>
+          )}
+          {loading && !data && (
             <div className="radar-state-card">
               <RefreshCw className="radar-spin" size={28} />
               <p>Memuat informasi tren pasar...</p>
             </div>
           )}
 
-          {!loading && errorMessage && (
+          {!loading && errorMessage && !data && (
             <div className="radar-error-card">
               <AlertCircle size={24} />
               <div>
@@ -211,7 +219,7 @@ export default function TrendsPage() {
             </div>
           )}
 
-          {!loading && !errorMessage && data && (
+          {data && (
             <>
               <section className="radar-main-grid">
                 <article className="radar-panel radar-food-panel">
@@ -446,3 +454,4 @@ export default function TrendsPage() {
     </div>
   );
 }
+

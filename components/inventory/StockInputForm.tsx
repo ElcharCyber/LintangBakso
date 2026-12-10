@@ -46,15 +46,20 @@ export default function StockInputForm({
     setErrorMessage('');
     setSuccessMessage('');
 
-    const items = ingredients
-      .filter((ingredient) => stockValues[ingredient.id] !== undefined)
-      .map((ingredient) => ({
-        ingredientId: ingredient.id,
-        physicalStock: Number(stockValues[ingredient.id]),
-        ...(notes[ingredient.id]?.trim()
-          ? { notes: notes[ingredient.id].trim() }
-          : {}),
-      }));
+    
+  const filledItems = ingredients.filter(
+    (ingredient) =>
+      stockValues[ingredient.id]?.trim() !== undefined &&
+      stockValues[ingredient.id]?.trim() !== '',
+  );
+
+   const items = filledItems.map((ingredient) => ({
+      ingredientId: ingredient.id,
+      physicalStock: Number(stockValues[ingredient.id]),
+      ...(notes[ingredient.id]?.trim()
+        ? { notes: notes[ingredient.id].trim() }
+        : {}),
+    }));
 
     if (items.length === 0) {
       setErrorMessage('Masukkan stok fisik minimal satu bahan baku.');
@@ -66,6 +71,13 @@ export default function StockInputForm({
         !Number.isFinite(item.physicalStock) ||
         item.physicalStock < 0,
     );
+
+    if (hasInvalidStock) {
+      setErrorMessage(
+        'Stok fisik harus berupa angka dan tidak boleh negatif.',
+      );
+      return;
+    }
 
     if (hasInvalidStock) {
       setErrorMessage('Stok fisik harus berupa angka dan tidak boleh negatif.');

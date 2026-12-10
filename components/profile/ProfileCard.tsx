@@ -1,8 +1,8 @@
-
 'use client';
 
 import { User, Mail, Phone, Shield } from 'lucide-react';
 import type { User as UserType } from '@/lib/types';
+import Image from 'next/image';
 
 interface ProfileCardProps {
   user: UserType | null;
@@ -29,7 +29,13 @@ export default function ProfileCard({ user }: ProfileCardProps) {
       <div className="profile-card-header">
         <div className="profile-avatar">
           {user.avatarUrl ? (
-            <img src={user.avatarUrl} alt="Foto profil" />
+            <Image
+              src={user.avatarUrl}
+              alt="Foto profil"
+              width={76}
+              height={76}
+              unoptimized
+            />
           ) : (
             <User size={34} />
           )}

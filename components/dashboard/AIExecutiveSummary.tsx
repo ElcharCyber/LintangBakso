@@ -10,11 +10,17 @@ import type { ExecutiveSummary } from '@/lib/types';
 
 interface AIExecutiveSummaryProps {
   data: ExecutiveSummary | null;
+  loading?: boolean;
+  error?: string | null;
 }
 
 export default function AIExecutiveSummary({
   data,
+  loading = false,
+  error = null,
 }: AIExecutiveSummaryProps) {
+  const hasData = data !== null;
+
   return (
     <section className="ai-summary-card">
       <div className="ai-summary-header">
@@ -34,12 +40,29 @@ export default function AIExecutiveSummary({
         </div>
 
         <span className="ai-summary-status">
-          {data ? 'Data tersedia' : 'Menunggu Analisis'}
+          {loading
+            ? hasData
+              ? 'Memperbarui...'
+              : 'Memuat Analisis'
+            : hasData
+              ? 'Data tersedia'
+              : error
+                ? 'Gagal Memuat'
+                : 'Menunggu Analisis'}
         </span>
       </div>
 
-      {data ? (
+      {hasData ? (
         <div className="ai-summary-content">
+          {error && (
+            <p
+              className="ai-summary-empty-text"
+              role="status"
+            >
+              Pembaruan gagal. Menampilkan ringkasan sebelumnya.
+            </p>
+          )}
+
           <div className="ai-summary-highlight">
             <div className="ai-summary-highlight-title">
               <Sparkles size={17} />
@@ -83,12 +106,19 @@ export default function AIExecutiveSummary({
           />
 
           <h3 className="ai-summary-empty-title">
-            Belum Ada Ringkasan AI
+            {loading
+              ? 'Memuat Ringkasan AI'
+              : error
+                ? 'Ringkasan AI Tidak Tersedia'
+                : 'Belum Ada Ringkasan AI'}
           </h3>
 
           <p className="ai-summary-empty-text">
-            Ringkasan bisnis dan rekomendasi otomatis akan muncul
-            setelah data penjualan, stok, dan hasil proyeksi tersedia.
+            {loading
+              ? 'Sedang mengambil ringkasan bisnis dan rekomendasi. Mohon tunggu.'
+              : error
+                ? 'Ringkasan AI belum berhasil dimuat. Silakan coba kembali nanti.'
+                : 'Ringkasan bisnis dan rekomendasi otomatis akan muncul setelah data penjualan, stok, dan hasil proyeksi tersedia.'}
           </p>
         </div>
       )}

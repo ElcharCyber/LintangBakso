@@ -6,6 +6,7 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
+  AlertCircle,
 } from 'lucide-react';
 
 import type { MarketTrendsData } from '@/lib/types';
@@ -25,6 +26,9 @@ export default function MarketTrendSection({
 }: MarketTrendSectionProps) {
   const commodities = data?.commodities ?? [];
   const foodTrends = data?.foodTrends ?? [];
+
+  const hasData =
+    commodities.length > 0 || foodTrends.length > 0;
 
   return (
     <section className="dashboard-card market-trend-card">
@@ -46,9 +50,13 @@ export default function MarketTrendSection({
 
         <span className="dashboard-badge">
           {loading
-            ? 'Memuat Data'
+            ? hasData
+              ? 'Memperbarui...'
+              : 'Memuat Data'
             : error
-              ? 'Tidak Tersedia'
+              ? hasData
+                ? 'Data Sebelumnya'
+                : 'Tidak Tersedia'
               : isFallback
                 ? 'Data Fallback'
                 : data
@@ -58,19 +66,34 @@ export default function MarketTrendSection({
       </div>
 
       <div className="market-trend-list">
-        {loading ? (
+        {loading && (
           <div className="dashboard-empty" role="status">
-            Memuat data tren pasar...
+            {hasData
+              ? 'Memperbarui data tren pasar. Data sebelumnya tetap ditampilkan.'
+              : 'Memuat data tren pasar...'}
           </div>
-        ) : error ? (
+        )}
+
+        {error && (
           <div className="dashboard-empty" role="alert">
-            Data tren pasar belum dapat dimuat.
+            <div className="flex items-center gap-2">
+              <AlertCircle size={17} />
+              <span>
+                {hasData
+                  ? 'Pembaruan gagal. Data pasar sebelumnya tetap ditampilkan.'
+                  : 'Data tren pasar belum dapat dimuat.'}
+              </span>
+            </div>
           </div>
-        ) : commodities.length === 0 && foodTrends.length === 0 ? (
+        )}
+
+        {!loading && !error && !hasData && (
           <div className="dashboard-empty">
             Belum ada data tren pasar yang tersedia.
           </div>
-        ) : (
+        )}
+
+        {hasData && (
           <>
             {commodities.map((item, index) => {
               const change = item.changePercentage;
