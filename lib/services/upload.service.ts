@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import type { SupabaseServerClient } from '@/lib/api-helpers';
+import type { Database } from '@/lib/supabase/database.types';
 import type { SalesUploadResult } from '@/lib/types';
 
 export type UploadDetail = {
@@ -844,8 +845,18 @@ export async function processSalesUpload({
     );
   }
 
-  const salesPayload = validRows.map((row) => ({
-    batch_id: createdBatch.id,
+  type DailySaleUpsertRow = {
+    upload_id: string;
+    menu_id: string;
+    sale_date: string;
+    quantity: number;
+    revenue: number;
+    status: 'sale' | 'refund';
+    refund_reason: string | null;
+  };
+
+  const salesPayload: DailySaleUpsertRow[] = validRows.map((row) => ({
+    upload_id: createdBatch.id,
     menu_id: row.menu_id,
     sale_date: row.sale_date,
     quantity: row.quantity,
@@ -856,7 +867,10 @@ export async function processSalesUpload({
 
   const { error: salesInsertError } = await supabase
     .from('daily_sales')
-    .insert(salesPayload);
+    .upsert(
+      salesPayload as unknown as Database['public']['Tables']['daily_sales']['Insert'][],
+      { onConflict: 'sale_date,menu_id,status' },
+    );
 
   if (salesInsertError) {
     console.error('[processSalesUpload] Sales insert error:', salesInsertError);
@@ -880,7 +894,7 @@ export async function processSalesUpload({
 
     throw new UploadServiceError(
       'INTERNAL_ERROR',
-      'Gagal menyimpan baris penjualan ke database.',
+      `Gagal menyimpan baris penjualan ke database: ${salesInsertError.message}`,
       500,
     );
   }
