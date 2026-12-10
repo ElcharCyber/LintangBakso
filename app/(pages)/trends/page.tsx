@@ -18,6 +18,7 @@ import Header from '@/components/layout/header';
 import type { ApiResponseMeta } from '@/lib/api';
 import type { MarketTrendsData } from '@/lib/types';
 import { getMarketTrends } from '@/lib/services/trends.service';
+import { aiService } from '@/lib/ai';
 
 function formatRupiah(value: number | null) {
   if (value === null || !Number.isFinite(value)) {
@@ -69,6 +70,7 @@ export default function TrendsPage() {
   const [data, setData] = useState<MarketTrendsData | null>(null);
   const [meta, setMeta] = useState<ApiResponseMeta | undefined>();
   const [loading, setLoading] = useState(true);
+  const [refreshingAi, setRefreshingAi] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCommodityName, setSelectedCommodityName] = useState('');
@@ -95,6 +97,19 @@ export default function TrendsPage() {
       setLoading(false);
     }
   }, []);
+
+  const handleRefreshTrends = useCallback(async () => {
+    setRefreshingAi(true);
+    try {
+      await Promise.allSettled([
+        aiService.getCommodityPrices(),
+        aiService.getCulinaryTrends(),
+      ]);
+      await loadTrends();
+    } finally {
+      setRefreshingAi(false);
+    }
+  }, [loadTrends]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -128,8 +143,8 @@ export default function TrendsPage() {
     );
   }, [commodities, searchQuery]);
 
-  const recommendations = data?.executiveSummary.actionItems ?? [];
-  const updatedAt = meta?.timestamp ?? data?.executiveSummary.generatedAt;
+  const recommendations = data?.executiveSummary?.actionItems ?? [];
+  const updatedAt = meta?.timestamp ?? data?.executiveSummary?.generatedAt;
 
   return (
     <div className="owner-dashboard">
@@ -170,14 +185,14 @@ export default function TrendsPage() {
               <button
                 type="button"
                 className="radar-refresh-button"
-                onClick={() => void loadTrends()}
-                disabled={loading}
+                onClick={() => void handleRefreshTrends()}
+                disabled={loading || refreshingAi}
               >
                 <RefreshCw
                   size={16}
-                  className={loading ? 'radar-spin' : ''}
+                  className={loading || refreshingAi ? 'radar-spin' : ''}
                 />
-                Segarkan
+                {refreshingAi ? 'Menghitung...' : 'Segarkan'}
               </button>
             </div>
 
@@ -432,7 +447,7 @@ export default function TrendsPage() {
                   </div>
                 )}
 
-                {data.executiveSummary.content && (
+                {data.executiveSummary?.content && (
                   <div className="radar-summary">
                     <h3>{data.executiveSummary.headline}</h3>
                     <p>{data.executiveSummary.content}</p>

@@ -263,7 +263,7 @@ export interface ExecutiveSummary {
 export interface MarketTrendsData {
   commodities: CommodityPrice[];
   foodTrends: FoodTrend[];
-  executiveSummary: ExecutiveSummary;
+  executiveSummary: ExecutiveSummary | null;
 }
 
 /* =========================================================

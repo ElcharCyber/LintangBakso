@@ -1,13 +1,16 @@
-﻿
+
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { RefreshCw } from 'lucide-react';
 
 export type DashboardPeriod = 'today' | '7days' | 'month';
 
 interface DashboardFiltersProps {
   selectedPeriod: DashboardPeriod;
   onPeriodChange: (period: DashboardPeriod) => void;
+  onRecalculateAi?: () => void;
+  aiRunning?: boolean;
 }
 
 const periods: { label: string; value: DashboardPeriod }[] = [
@@ -36,6 +39,8 @@ function getServerDate() {
 export default function DashboardFilters({
   selectedPeriod,
   onPeriodChange,
+  onRecalculateAi,
+  aiRunning = false,
 }: DashboardFiltersProps) {
   const currentDate = useSyncExternalStore(
     subscribeToDateChanges,
@@ -78,6 +83,27 @@ export default function DashboardFilters({
               </button>
             );
           })}
+
+          {onRecalculateAi && (
+            <button
+              type="button"
+              onClick={onRecalculateAi}
+              disabled={aiRunning}
+              className="dashboard-filter-button"
+              title="Jalankan ulang analisis AI dan segarkan data dashboard"
+            >
+              <RefreshCw
+                size={14}
+                style={{
+                  display: 'inline',
+                  marginRight: 6,
+                  verticalAlign: 'text-bottom',
+                }}
+                className={aiRunning ? 'animate-spin' : ''}
+              />
+              {aiRunning ? 'Menghitung AI...' : 'Hitung Ulang AI'}
+            </button>
+          )}
         </div>
       </div>
     </section>

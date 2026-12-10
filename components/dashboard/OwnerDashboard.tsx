@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -24,11 +24,13 @@ import MenuPreparationTable from '@/components/dashboard/MenuPreparationTable';
 import { getSales } from '@/lib/services/sales.service';
 import { getForecastingWithMeta } from '@/lib/services/forecasting.service';
 import { getMarketTrends } from '@/lib/services/trends.service';
+import { aiService, mapNightlyToDashboardData } from '@/lib/ai';
 
 import type {
   SalesData,
   ForecastingData,
   MarketTrendsData,
+  ShoppingListData,
 } from '@/lib/types';
 
 function getJakartaDate(date: Date): string {
@@ -94,6 +96,12 @@ export default function OwnerDashboard() {
   const [trendsLoading, setTrendsLoading] = useState(true);
   const [trendsError, setTrendsError] = useState<string | null>(null);
 
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [shoppingRefreshKey, setShoppingRefreshKey] = useState(0);
+  const [shoppingOverrideData, setShoppingOverrideData] =
+    useState<ShoppingListData | null>(null);
+
   const loadSales = useCallback(async () => {
     setSalesLoading(true);
     setSalesError(null);
@@ -136,6 +144,71 @@ export default function OwnerDashboard() {
       );
     } finally {
       setForecastLoading(false);
+    }
+  }, []);
+
+  const handleRecalculateAi = useCallback(async () => {
+    setAiRunning(true);
+    setAiError(null);
+
+    try {
+      const nightly = await aiService.runNightly({
+        target_date: getJakartaDate(new Date()),
+        force_rerun: true,
+      });
+
+      const mapped = mapNightlyToDashboardData(nightly);
+
+      if (mapped.forecastData) {
+        setForecastData(mapped.forecastData);
+        setForecastFallback(false);
+        setForecastError(null);
+      }
+
+      if (mapped.trendsData) {
+        setTrendsData(mapped.trendsData);
+        setTrendsFallback(false);
+        setTrendsError(null);
+      }
+
+      if (mapped.shoppingData) {
+        setShoppingOverrideData(mapped.shoppingData);
+      }
+
+      const [forecastResult, trendsResult] = await Promise.allSettled([
+        getForecastingWithMeta(7),
+        getMarketTrends(),
+      ]);
+
+      if (
+        forecastResult.status === 'fulfilled' &&
+        forecastResult.value.data.forecasts.length > 0
+      ) {
+        setForecastData(forecastResult.value.data);
+        setForecastFallback(forecastResult.value.meta?.isFallback === true);
+        setForecastError(null);
+      }
+
+      if (
+        trendsResult.status === 'fulfilled' &&
+        (trendsResult.value.data.executiveSummary !== null ||
+          trendsResult.value.data.commodities.length > 0 ||
+          trendsResult.value.data.foodTrends.length > 0)
+      ) {
+        setTrendsData(trendsResult.value.data);
+        setTrendsFallback(trendsResult.value.meta?.isFallback === true);
+        setTrendsError(null);
+      }
+
+      setShoppingRefreshKey((prev) => prev + 1);
+    } catch (error) {
+      setAiError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menjalankan ulang layanan AI.',
+      );
+    } finally {
+      setAiRunning(false);
     }
   }, []);
 
@@ -262,7 +335,27 @@ export default function OwnerDashboard() {
           <DashboardFilters
             selectedPeriod={selectedPeriod}
             onPeriodChange={setSelectedPeriod}
+            onRecalculateAi={() => void handleRecalculateAi()}
+            aiRunning={aiRunning}
           />
+
+          {aiError && (
+            <div
+              className="dashboard-api-error"
+              role="alert"
+            >
+              <p>Hitung ulang AI gagal dijalankan.</p>
+              <p>{aiError}</p>
+
+              <button
+                type="button"
+                onClick={() => void handleRecalculateAi()}
+                disabled={aiRunning}
+              >
+                Coba Lagi
+              </button>
+            </div>
+          )}
 
           {salesError && (
             <div
@@ -321,7 +414,10 @@ export default function OwnerDashboard() {
           />
 
           <div className="owner-dashboard-grid owner-dashboard-grid--two">
-            <SmartShoppingSection />
+            <SmartShoppingSection
+              refreshKey={shoppingRefreshKey}
+              overrideData={shoppingOverrideData}
+            />
 
             <MenuPreparationTable
               data={forecastData}

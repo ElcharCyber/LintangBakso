@@ -13,7 +13,15 @@ import {
 import { getShoppingList } from '@/lib/services/shopping.service';
 import type { ShoppingListData } from '@/lib/types';
 
-export default function SmartShoppingSection() {
+interface SmartShoppingSectionProps {
+  refreshKey?: number;
+  overrideData?: ShoppingListData | null;
+}
+
+export default function SmartShoppingSection({
+  refreshKey = 0,
+  overrideData = null,
+}: SmartShoppingSectionProps) {
   const [data, setData] = useState<ShoppingListData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,16 +37,25 @@ export default function SmartShoppingSection() {
         const result = await getShoppingList();
 
         if (active) {
-          setData(result);
+          if (result.items.length === 0 && overrideData) {
+            setData(overrideData);
+          } else {
+            setData(result);
+          }
         }
       } catch (err) {
         if (active) {
-          setData(null);
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Data daftar belanja belum dapat dimuat.',
-          );
+          if (overrideData) {
+            setData(overrideData);
+            setError(null);
+          } else {
+            setData(null);
+            setError(
+              err instanceof Error
+                ? err.message
+                : 'Data daftar belanja belum dapat dimuat.',
+            );
+          }
         }
       } finally {
         if (active) {
@@ -52,7 +69,7 @@ export default function SmartShoppingSection() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshKey, overrideData]);
 
   const itemsToBuy =
     data?.items.filter((item) => item.purchaseQuantity > 0) ?? [];
