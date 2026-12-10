@@ -48,48 +48,71 @@ type ValidatedSaleRow = {
   revenue: number;
 };
 
-const MENU_NAME_HEADERS = new Set([
+const MENU_NAME_HEADERS = [
   'nama_menu',
   'menu_name',
   'menuname',
   'menu',
   'nama_item',
   'item_name',
+  'items',
   'item',
   'produk',
   'nama_produk',
-]);
+] as const;
 
-const MENU_CODE_HEADERS = new Set([
+const MENU_CODE_HEADERS = [
   'kode_menu',
   'menu_code',
   'menucode',
   'code',
   'kode',
   'sku',
-]);
+] as const;
 
-const QUANTITY_HEADERS = new Set([
+const QUANTITY_HEADERS = [
   'quantity',
   'qty',
   'jumlah',
   'jumlah_porsi',
   'porsi',
   'terjual',
-]);
+] as const;
 
-const REVENUE_HEADERS = new Set([
+const REVENUE_HEADERS = [
   'revenue',
-  'total',
-  'total_harga',
-  'total_penjualan',
-  'omzet',
   'pendapatan',
+  'omzet',
+  'net_sales',
+  'total_sales',
+  'total_penjualan',
+  'total_harga',
+  'gross_sales',
+  'total',
   'subtotal',
   'amount',
-]);
+] as const;
 
-const DATE_HEADERS = new Set(['date', 'sale_date', 'tanggal', 'tgl']);
+const DATE_HEADERS = [
+  'sale_date',
+  'transaction_date',
+  'date',
+  'datetime',
+  'tanggal_transaksi',
+  'tanggal',
+  'tgl',
+] as const;
+
+function findHeaderIndex(
+  headerRow: string[],
+  candidates: readonly string[],
+): number {
+  for (const candidate of candidates) {
+    const idx = headerRow.indexOf(candidate);
+    if (idx !== -1) return idx;
+  }
+  return -1;
+}
 
 function normalizeHeader(value: string): string {
   return value
@@ -457,6 +480,12 @@ function parseNumericValue(raw: string): number {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
+function extractIsoDate(rawValue: string): string {
+  const trimmed = rawValue.trim();
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$/.exec(trimmed);
+  return match ? match[1] : trimmed;
+}
+
 function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split('-').map(Number);
@@ -562,11 +591,11 @@ export async function processSalesUpload({
   const dataRows = rawRows.slice(1);
   const totalRows = dataRows.length;
 
-  const menuNameIdx = headerRow.findIndex((h) => MENU_NAME_HEADERS.has(h));
-  const menuCodeIdx = headerRow.findIndex((h) => MENU_CODE_HEADERS.has(h));
-  const quantityIdx = headerRow.findIndex((h) => QUANTITY_HEADERS.has(h));
-  const revenueIdx = headerRow.findIndex((h) => REVENUE_HEADERS.has(h));
-  const dateIdx = headerRow.findIndex((h) => DATE_HEADERS.has(h));
+  const menuNameIdx = findHeaderIndex(headerRow, MENU_NAME_HEADERS);
+  const menuCodeIdx = findHeaderIndex(headerRow, MENU_CODE_HEADERS);
+  const quantityIdx = findHeaderIndex(headerRow, QUANTITY_HEADERS);
+  const revenueIdx = findHeaderIndex(headerRow, REVENUE_HEADERS);
+  const dateIdx = findHeaderIndex(headerRow, DATE_HEADERS);
 
   const missingColumns: UploadDetail[] = [];
 
@@ -687,7 +716,7 @@ export async function processSalesUpload({
       continue;
     }
 
-    const saleDate = rawDate || reportDate;
+    const saleDate = rawDate ? extractIsoDate(rawDate) : reportDate;
     if (!isValidIsoDate(saleDate)) {
       invalidRowCount += 1;
       rowErrors.push({
