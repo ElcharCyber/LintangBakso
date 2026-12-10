@@ -80,6 +80,20 @@ export async function apiRequestWithMeta<T>(
         result?.error?.message ||
         result?.message ||
         'Terjadi kesalahan saat menghubungi server.';
+      
+        if (typeof window !== 'undefined') {
+          const isLoginCall = url.startsWith('/api/auth/login');
+
+          if (response.status === 401 && !isLoginCall) {
+            window.location.replace(
+              new URL('/login', window.location.origin).toString(),
+            );
+          } else if (response.status === 403) {
+            window.location.replace(
+              new URL('/forbidden', window.location.origin).toString(),
+            );
+          }
+        }
 
       throw new ApiRequestError(
         message,

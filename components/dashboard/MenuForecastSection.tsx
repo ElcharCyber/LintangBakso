@@ -80,6 +80,8 @@ export default function MenuForecastSection({
     );
   }, [data]);
 
+  const hasData = menuItems.length > 0;
+
   const formatDate = (date: string) =>
     new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
@@ -118,9 +120,13 @@ export default function MenuForecastSection({
 
         <span className="menu-forecast-status">
           {loading
-            ? 'Memuat Data'
+            ? hasData
+              ? 'Memperbarui...'
+              : 'Memuat Data'
             : error
-              ? 'Tidak Tersedia'
+              ? hasData
+                ? 'Data Sebelumnya'
+                : 'Tidak Tersedia'
               : isFallback
                 ? 'Model Fallback'
                 : data
@@ -140,23 +146,34 @@ export default function MenuForecastSection({
         </span>
       </div>
 
-      {loading && (
+      {loading && !hasData && (
         <div className="dashboard-empty" role="status">
           Sedang mengambil data proyeksi permintaan...
         </div>
       )}
 
-      {!loading && error && (
+      {loading && hasData && (
+        <div className="dashboard-empty" role="status">
+          Memperbarui data proyeksi. Menampilkan hasil sebelumnya sementara.
+        </div>
+      )}
+
+      {error && (
         <div className="dashboard-empty" role="alert">
           <div className="flex items-center gap-2">
             <AlertCircle size={17} />
-            <span>{error}</span>
+            <span>
+              {hasData
+                ? 'Pembaruan gagal. Data proyeksi sebelumnya tetap ditampilkan.'
+                : error}
+            </span>
           </div>
 
           <button
             type="button"
             className="dashboard-filter-button"
             onClick={onRetry}
+            disabled={loading}
             style={{ marginTop: 12 }}
           >
             <RefreshCw size={14} />
@@ -165,14 +182,14 @@ export default function MenuForecastSection({
         </div>
       )}
 
-      {!loading && !error && menuItems.length === 0 && (
+      {!loading && !error && !hasData && (
         <div className="dashboard-empty">
           Data proyeksi belum tersedia. Silakan tunggu proses forecasting
           selesai.
         </div>
       )}
 
-      {!loading && !error && menuItems.length > 0 && (
+      {hasData && (
         <>
           <div className="menu-forecast-grid">
             {menuItems.map((item) => (

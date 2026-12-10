@@ -300,14 +300,12 @@ export default function LoginPage() {
 
           <p className="login-footer">
             Belum punya akun?{" "}
-            <Link href="/contact-admin" className="login-link">
-              Hubungi administrator
-            </Link>
+            <Link href="/register" className="login-link">Daftar sekarang</Link>
           </p>
         </div>
 
         <p className="login-copyright">
-          © 2026 Bakso Lintang. All rights reserved.
+          Â© 2026 Bakso Lintang. All rights reserved.
         </p>
       </section>
     </main>

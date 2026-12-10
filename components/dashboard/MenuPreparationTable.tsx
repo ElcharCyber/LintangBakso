@@ -4,6 +4,7 @@ import {
   ClipboardList,
   ArrowRight,
   Package,
+  AlertCircle,
 } from 'lucide-react';
 
 import type { ForecastingData } from '@/lib/types';
@@ -23,6 +24,8 @@ export default function MenuPreparationTable({
 
   const preparationDate = data?.forecasts[0]?.date;
 
+  const hasData = preparationItems.length > 0;
+
   const formattedDate = preparationDate
     ? new Intl.DateTimeFormat('id-ID', {
         day: 'numeric',
@@ -35,10 +38,14 @@ export default function MenuPreparationTable({
     : null;
 
   const statusLabel = loading
-    ? 'Memuat Data'
+    ? hasData
+      ? 'Memperbarui...'
+      : 'Memuat Data'
     : error
-      ? 'Tidak Tersedia'
-      : preparationItems.length > 0
+      ? hasData
+        ? 'Data Sebelumnya'
+        : 'Tidak Tersedia'
+      : hasData
         ? 'Data Proyeksi'
         : 'Belum Tersedia';
 
@@ -66,6 +73,27 @@ export default function MenuPreparationTable({
         </span>
       </div>
 
+      {loading && (
+        <div className="dashboard-empty" role="status">
+          {hasData
+            ? 'Memperbarui data. Tabel sebelumnya tetap ditampilkan.'
+            : 'Memuat data proyeksi...'}
+        </div>
+      )}
+
+      {error && (
+        <div className="dashboard-empty" role="alert">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={17} />
+            <span>
+              {hasData
+                ? 'Pembaruan gagal. Data sebelumnya tetap ditampilkan.'
+                : 'Data proyeksi gagal dimuat.'}
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="menu-preparation-table-wrapper">
         <table className="menu-preparation-table">
           <thead>
@@ -78,19 +106,7 @@ export default function MenuPreparationTable({
           </thead>
 
           <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={4}>Memuat data proyeksi...</td>
-              </tr>
-            ) : error ? (
-              <tr>
-                <td colSpan={4}>Data proyeksi gagal dimuat.</td>
-              </tr>
-            ) : preparationItems.length === 0 ? (
-              <tr>
-                <td colSpan={4}>Belum ada data proyeksi untuk ditampilkan.</td>
-              </tr>
-            ) : (
+            {hasData ? (
               preparationItems.map((item) => (
                 <tr key={item.menuId}>
                   <td>
@@ -123,6 +139,16 @@ export default function MenuPreparationTable({
                   </td>
                 </tr>
               ))
+            ) : (
+              <tr>
+                <td colSpan={4}>
+                  {loading
+                    ? 'Menunggu data proyeksi...'
+                    : error
+                      ? 'Data proyeksi belum dapat ditampilkan.'
+                      : 'Belum ada data proyeksi untuk ditampilkan.'}
+                </td>
+              </tr>
             )}
           </tbody>
         </table>

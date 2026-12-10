@@ -1,7 +1,8 @@
-
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { Users, ArrowRight } from 'lucide-react';
 import type { User } from '@/lib/types';
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -29,12 +30,40 @@ export default function ProfilePageLayout({
           title="Profil"
           description="Kelola informasi dan pengaturan akun Bakso Lintang."
           onMenuClick={() => setSidebarOpen((prev) => !prev)}
+          user={user}
         />
 
         <div className="owner-dashboard-content">
           <div className="profile-page">
-            <ProfileCard user={user} />
-            <ProfileForm />
+            <div className="profile-left-column">
+              <ProfileCard user={user} />
+
+              {user?.role === 'owner' && (
+                <section className="profile-staff-card">
+                  <div className="profile-staff-card-icon">
+                    <Users size={22} />
+                  </div>
+
+                  <div className="profile-staff-card-content">
+                    <h2>Kelola Akun Staff</h2>
+                    <p>
+                      Kelola akun dan akses pengguna Kitchen Staff
+                      dalam operasional Bakso Lintang.
+                    </p>
+
+                    <Link
+                      href="/profile/staff"
+                      className="profile-staff-link"
+                    >
+                      Lihat Detail
+                      <ArrowRight size={17} />
+                    </Link>
+                  </div>
+                </section>
+              )}
+            </div>
+
+            <ProfileForm user={user} />
           </div>
         </div>
       </main>

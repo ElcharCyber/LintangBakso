@@ -1,19 +1,27 @@
-
 'use client';
 
 import { Bell, Menu } from 'lucide-react';
+import type { User } from '@/lib/types';
 
 type HeaderProps = {
   onMenuClick: () => void;
   title?: string;
   description?: string;
+  user?: User | null;
 };
 
 export default function Header({
   onMenuClick,
   title = 'Ringkasan Bisnis',
   description = 'Pantau penjualan dan operasional Bakso Lintang',
+  user,
 }: HeaderProps) {
+  const displayName = user?.name?.trim() || 'Admin/Kasir';
+  const displayRole =
+    user?.role === 'kitchen_staff' ? 'Staff Dapur' : 'Owner';
+
+  const avatarInitial = displayName.charAt(0).toUpperCase();
+
   return (
     <header className="app-header">
       <div className="header-left">
@@ -43,11 +51,11 @@ export default function Header({
         </button>
 
         <div className="header-user">
-          <div className="header-avatar">A</div>
+          <div className="header-avatar">{avatarInitial}</div>
 
           <div className="header-user-details">
-            <p className="header-user-name">Admin/Kasir</p>
-            <p className="header-user-role">Owner</p>
+            <p className="header-user-name">{displayName}</p>
+            <p className="header-user-role">{displayRole}</p>
           </div>
         </div>
       </div>

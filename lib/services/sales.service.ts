@@ -1,5 +1,6 @@
 
-import { apiRequest } from '@/lib/api';
+import { apiRequest, apiRequestWithMeta } from '@/lib/api';
+import type { ApiRequestResult } from '@/lib/api';
 import type {
   MenuCategory,
   SalesData,
@@ -17,34 +18,50 @@ export interface SalesQueryParams {
   limit?: number;
 }
 
-// Mengambil data penjualan berdasarkan filter
-export async function getSales(
-  params: SalesQueryParams = {},
-): Promise<SalesData> {
+// Membuat URL penjualan berdasarkan parameter filter.
+function buildSalesUrl(params: SalesQueryParams = {}): string {
   const query = new URLSearchParams();
 
   if (params.startDate) query.set('startDate', params.startDate);
   if (params.endDate) query.set('endDate', params.endDate);
   if (params.category) query.set('category', params.category);
+
   if (params.page !== undefined) {
     query.set('page', String(params.page));
   }
+
   if (params.limit !== undefined) {
     query.set('limit', String(params.limit));
   }
 
   const queryString = query.toString();
-  const url = queryString
+
+  return queryString
     ? `${SALES_ENDPOINT}?${queryString}`
     : SALES_ENDPOINT;
+}
 
-  return apiRequest<SalesData>(url, {
+// Mengambil data penjualan berdasarkan filter.
+export async function getSales(
+  params: SalesQueryParams = {},
+): Promise<SalesData> {
+  return apiRequest<SalesData>(buildSalesUrl(params), {
     method: 'GET',
     cache: 'no-store',
   });
 }
 
-// Upload laporan penjualan APOS
+// Mengambil data penjualan beserta metadata response API.
+export async function getSalesWithMeta(
+  params: SalesQueryParams = {},
+): Promise<ApiRequestResult<SalesData>> {
+  return apiRequestWithMeta<SalesData>(buildSalesUrl(params), {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+// Upload laporan penjualan APOS.
 export async function uploadSalesFile(
   file: File,
   reportDate: string,

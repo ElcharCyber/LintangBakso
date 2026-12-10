@@ -1,7 +1,7 @@
 ﻿
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -21,7 +21,7 @@ import SmartShoppingSection from '@/components/dashboard/SmartShoppingSection';
 import MarketTrendSection from '@/components/dashboard/MarketTrendSection';
 import MenuPreparationTable from '@/components/dashboard/MenuPreparationTable';
 
-import { getSales } from '@/lib/services/sales.service';
+import { getSalesWithMeta } from '@/lib/services/sales.service';
 import { getForecastingWithMeta } from '@/lib/services/forecasting.service';
 import { getMarketTrends } from '@/lib/services/trends.service';
 
@@ -72,39 +72,76 @@ function getDateRange(period: DashboardPeriod) {
   };
 }
 
+function formatResponseTimestamp(
+  timestamp: string | null,
+): string {
+  if (!timestamp) {
+    return 'Belum tersedia';
+  }
+
+  const date = new Date(timestamp);
+
+  if (Number.isNaN(date.getTime())) {
+    return 'Belum tersedia';
+  }
+
+  return `${new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)} WIB`;
+}
+
 export default function OwnerDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const [selectedPeriod, setSelectedPeriod] =
     useState<DashboardPeriod>('today');
 
+  // Sales state
   const [salesData, setSalesData] = useState<SalesData | null>(null);
   const [salesLoading, setSalesLoading] = useState(true);
   const [salesError, setSalesError] = useState<string | null>(null);
+  const [salesTimestamp, setSalesTimestamp] = useState<string | null>(null);
 
+  // Forecasting state
   const [forecastData, setForecastData] =
     useState<ForecastingData | null>(null);
   const [forecastFallback, setForecastFallback] = useState(false);
   const [forecastLoading, setForecastLoading] = useState(true);
   const [forecastError, setForecastError] = useState<string | null>(null);
+  const [forecastTimestamp, setForecastTimestamp] = useState<string | null>(null);
 
+  // Market trends state
   const [trendsData, setTrendsData] =
     useState<MarketTrendsData | null>(null);
   const [trendsFallback, setTrendsFallback] = useState(false);
   const [trendsLoading, setTrendsLoading] = useState(true);
   const [trendsError, setTrendsError] = useState<string | null>(null);
+  const [trendsTimestamp, setTrendsTimestamp] = useState<string | null>(null);
 
+  // Sales request controller
+  const salesRequestId = useRef(0);
+
+  // Retry penjualan
   const loadSales = useCallback(async () => {
+    const requestId = ++salesRequestId.current;
+
     setSalesLoading(true);
     setSalesError(null);
 
     try {
-      const range = getDateRange(selectedPeriod);
-      const result = await getSales(range);
+      const result = await getSalesWithMeta(getDateRange(selectedPeriod));
 
-      setSalesData(result);
+      if (requestId !== salesRequestId.current) return;
+
+      setSalesData(result.data);
+
+      if (result.meta?.timestamp) {
+        setSalesTimestamp(result.meta.timestamp);
+      }
     } catch (error) {
-      setSalesData(null);
+      if (requestId !== salesRequestId.current) return;
 
       setSalesError(
         error instanceof Error
@@ -112,10 +149,54 @@ export default function OwnerDashboard() {
           : 'Gagal mengambil data penjualan.',
       );
     } finally {
-      setSalesLoading(false);
+      if (requestId === salesRequestId.current) {
+        setSalesLoading(false);
+      }
     }
   }, [selectedPeriod]);
 
+  // Initial load dan perubahan periode penjualan
+  useEffect(() => {
+    const requestId = ++salesRequestId.current;
+    let cancelled = false;
+
+    async function fetchSales() {
+      try {
+        const result = await getSalesWithMeta(getDateRange(selectedPeriod));
+
+        if (cancelled || requestId !== salesRequestId.current) return;
+
+        setSalesData(result.data);
+
+        if (result.meta?.timestamp) {
+          setSalesTimestamp(result.meta.timestamp);
+        }
+
+        setSalesError(null);
+      } catch (error) {
+        if (cancelled || requestId !== salesRequestId.current) return;
+
+        setSalesError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal mengambil data penjualan.',
+        );
+      } finally {
+        if (!cancelled && requestId === salesRequestId.current) {
+          setSalesLoading(false);
+        }
+      }
+    }
+
+    void fetchSales();
+
+    return () => {
+      cancelled = true;
+      salesRequestId.current += 1;
+    };
+  }, [selectedPeriod]);
+
+  // Retry forecasting
   const loadForecasting = useCallback(async () => {
     setForecastLoading(true);
     setForecastError(null);
@@ -125,10 +206,11 @@ export default function OwnerDashboard() {
 
       setForecastData(result.data);
       setForecastFallback(result.meta?.isFallback === true);
-    } catch (error) {
-      setForecastData(null);
-      setForecastFallback(false);
 
+      if (result.meta?.timestamp) {
+        setForecastTimestamp(result.meta.timestamp);
+      }
+    } catch (error) {
       setForecastError(
         error instanceof Error
           ? error.message
@@ -139,45 +221,11 @@ export default function OwnerDashboard() {
     }
   }, []);
 
+  // Initial load forecasting
   useEffect(() => {
     let cancelled = false;
 
-    async function fetchInitialSales() {
-      try {
-        const range = getDateRange(selectedPeriod);
-        const result = await getSales(range);
-
-        if (cancelled) return;
-
-        setSalesData(result);
-        setSalesError(null);
-      } catch (error) {
-        if (cancelled) return;
-
-        setSalesData(null);
-        setSalesError(
-          error instanceof Error
-            ? error.message
-            : 'Gagal mengambil data penjualan.',
-        );
-      } finally {
-        if (!cancelled) {
-          setSalesLoading(false);
-        }
-      }
-    }
-
-    void fetchInitialSales();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedPeriod]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchInitialForecasting() {
+    async function fetchForecasting() {
       try {
         const result = await getForecastingWithMeta(7);
 
@@ -185,12 +233,15 @@ export default function OwnerDashboard() {
 
         setForecastData(result.data);
         setForecastFallback(result.meta?.isFallback === true);
+
+        if (result.meta?.timestamp) {
+          setForecastTimestamp(result.meta.timestamp);
+        }
+
         setForecastError(null);
       } catch (error) {
         if (cancelled) return;
 
-        setForecastData(null);
-        setForecastFallback(false);
         setForecastError(
           error instanceof Error
             ? error.message
@@ -203,17 +254,18 @@ export default function OwnerDashboard() {
       }
     }
 
-    void fetchInitialForecasting();
+    void fetchForecasting();
 
     return () => {
       cancelled = true;
     };
   }, []);
 
+  // Initial load market trends
   useEffect(() => {
     let cancelled = false;
 
-    async function fetchInitialTrends() {
+    async function fetchTrends() {
       try {
         const result = await getMarketTrends();
 
@@ -221,12 +273,15 @@ export default function OwnerDashboard() {
 
         setTrendsData(result.data);
         setTrendsFallback(result.meta?.isFallback === true);
+
+        if (result.meta?.timestamp) {
+          setTrendsTimestamp(result.meta.timestamp);
+        }
+
         setTrendsError(null);
       } catch (error) {
         if (cancelled) return;
 
-        setTrendsData(null);
-        setTrendsFallback(false);
         setTrendsError(
           error instanceof Error
             ? error.message
@@ -239,7 +294,7 @@ export default function OwnerDashboard() {
       }
     }
 
-    void fetchInitialTrends();
+    void fetchTrends();
 
     return () => {
       cancelled = true;
@@ -261,8 +316,35 @@ export default function OwnerDashboard() {
         <div className="owner-dashboard-content">
           <DashboardFilters
             selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
+            onPeriodChange={(period) => {
+              setSalesLoading(true);
+              setSelectedPeriod(period);
+            }}
           />
+
+          <div className="dashboard-api-meta">
+            <p>
+              <strong>Respons API terakhir</strong>
+            </p>
+
+            <p>
+              Penjualan:{' '}
+              {formatResponseTimestamp(salesTimestamp)}
+              {salesLoading ? ' (Memuat...)' : ''}
+            </p>
+
+            <p>
+              Proyeksi:{' '}
+              {formatResponseTimestamp(forecastTimestamp)}
+              {forecastLoading ? ' (Memuat...)' : ''}
+            </p>
+
+            <p>
+              Tren pasar:{' '}
+              {formatResponseTimestamp(trendsTimestamp)}
+              {trendsLoading ? ' (Memuat...)' : ''}
+            </p>
+          </div>
 
           {salesError && (
             <div
@@ -275,8 +357,9 @@ export default function OwnerDashboard() {
               <button
                 type="button"
                 onClick={() => void loadSales()}
+                disabled={salesLoading}
               >
-                Coba Lagi
+                {salesLoading ? 'Memuat...' : 'Coba Lagi'}
               </button>
             </div>
           )}
@@ -297,6 +380,8 @@ export default function OwnerDashboard() {
             <div className="owner-dashboard-grid-item">
               <AIExecutiveSummary
                 data={trendsData?.executiveSummary ?? null}
+                loading={trendsLoading}
+                error={trendsError}
               />
             </div>
           </div>

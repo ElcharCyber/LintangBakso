@@ -1,5 +1,5 @@
-
-import { apiRequest } from '@/lib/api';
+import { apiRequest, apiRequestWithMeta } from '@/lib/api';
+import type { ApiRequestResult } from '@/lib/api';
 import type {
   ShoppingListData,
   ShoppingItemDetail,
@@ -8,10 +8,6 @@ import type {
 
 const SHOPPING_ENDPOINT = '/api/shopping';
 
-/**
- * Mengambil daftar belanja.
- * GET /api/shopping
- */
 export async function getShoppingList(): Promise<ShoppingListData> {
   return apiRequest<ShoppingListData>(SHOPPING_ENDPOINT, {
     method: 'GET',
@@ -19,10 +15,35 @@ export async function getShoppingList(): Promise<ShoppingListData> {
   });
 }
 
-/**
- * Mengambil detail item belanja.
- * GET /api/shopping/[id]
- */
+export async function getShoppingListWithMeta(): Promise<
+  ApiRequestResult<ShoppingListData>
+> {
+  return apiRequestWithMeta<ShoppingListData>(SHOPPING_ENDPOINT, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export async function getShoppingItemDetailWithMeta(
+  id: string,
+  options?: {
+    signal?: AbortSignal;
+  },
+): Promise<ApiRequestResult<ShoppingItemDetail>> {
+  if (!id.trim()) {
+    throw new Error('ID item belanja wajib diisi.');
+  }
+
+  return apiRequestWithMeta<ShoppingItemDetail>(
+    `${SHOPPING_ENDPOINT}/${encodeURIComponent(id)}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+      signal: options?.signal,
+    },
+  );
+}
+
 export async function getShoppingItemDetail(
   id: string,
 ): Promise<ShoppingItemDetail> {

@@ -3,10 +3,16 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  AlertCircle,
+  RefreshCw,
+  ShoppingBasket,
+} from 'lucide-react';
 
 import type { ShoppingItemDetail } from '@/lib/types';
-import { getShoppingItemDetail } from '@/lib/services/shopping.service';
+import { getShoppingItemDetailWithMeta } from '@/lib/services/shopping.service';
+import type { ApiResponseMeta } from '@/lib/api';
 import IngredientDetail from '@/components/shopping/IngredientDetail';
 import { shoppingPreviewDetails } from '@/lib/mocks/shopping-preview';
 
@@ -19,54 +25,81 @@ function ShoppingDetailContent() {
   const itemId = params.id;
 
   const [detail, setDetail] = useState<ShoppingItemDetail | null>(null);
+  const [detailItemId, setDetailItemId] = useState('');
+  const [meta, setMeta] = useState<ApiResponseMeta | undefined>();
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const loadDetail = useCallback(async () => {
-    if (!itemId) {
-      setErrorMessage('ID item belanja tidak ditemukan.');
-      setIsLoading(false);
-      return;
-    }
+  const hasCurrentDetail =
+    detail !== null && detailItemId === itemId;
 
-    if (isPreviewMode) {
-      const previewDetail = shoppingPreviewDetails[itemId];
-
-      if (!previewDetail) {
-        setErrorMessage('Data preview bahan baku tidak ditemukan.');
-        setDetail(null);
-      } else {
-        setDetail(previewDetail);
-        setErrorMessage('');
+    const loadDetail = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!itemId) {
+        setErrorMessage('ID item belanja tidak ditemukan.');
+        setIsLoading(false);
+        return;
       }
 
-      setIsLoading(false);
-      return;
-    }
-
-    try {
       setIsLoading(true);
       setErrorMessage('');
 
-      const response = await getShoppingItemDetail(itemId);
-      setDetail(response);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Gagal mengambil detail bahan baku.',
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [itemId]);
+      if (isPreviewMode) {
+        const previewDetail = shoppingPreviewDetails[itemId];
+
+        if (!previewDetail) {
+          setErrorMessage('Data preview bahan baku tidak ditemukan.');
+          setDetail(null);
+          setDetailItemId('');
+          setMeta(undefined);
+        } else {
+          setDetail(previewDetail);
+          setDetailItemId(itemId);
+          setMeta(undefined);
+        }
+
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const response = await getShoppingItemDetailWithMeta(itemId, {
+          signal,
+        });
+
+        if (signal?.aborted) return;
+
+        setDetail(response.data);
+        setDetailItemId(itemId);
+        setMeta(response.meta);
+      } catch (error) {
+        if (signal?.aborted) return;
+
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : 'Gagal mengambil detail bahan baku.',
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [itemId],
+  );
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const timeoutId = window.setTimeout(() => {
-      void loadDetail();
+      void loadDetail(controller.signal);
     }, 0);
 
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [loadDetail]);
 
   return (
@@ -83,7 +116,9 @@ function ShoppingDetailContent() {
 
         <div className="shopping-detail-heading">
           <div>
-            <p className="shopping-detail-eyebrow">SMART PURCHASING</p>
+            <p className="shopping-detail-eyebrow">
+              SMART PURCHASING
+            </p>
             <h1>Detail Belanja</h1>
             <p>
               Informasi kebutuhan bahan baku dan sumber perhitungannya.
@@ -92,30 +127,80 @@ function ShoppingDetailContent() {
         </div>
       </div>
 
-      {isLoading ? (
+      {meta?.isFallback && (
+        <div className="shopping-detail-error" role="status">
+          <AlertCircle size={20} />
+          <div>
+            <h2>Data fallback sedang digunakan</h2>
+            <p>
+              {meta.fallbackReason ||
+                'Detail bahan baku berasal dari sumber fallback API.'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isLoading && !hasCurrentDetail && (
         <div className="shopping-detail-feedback">
           <RefreshCw size={22} className="animate-spin" />
           <p>Memuat detail bahan baku...</p>
         </div>
-      ) : errorMessage ? (
-        <div className="shopping-detail-error">
+      )}
+
+      {isLoading && hasCurrentDetail && (
+        <div className="shopping-detail-feedback">
+          <RefreshCw size={18} className="animate-spin" />
+          <p>Memperbarui detail. Data sebelumnya tetap ditampilkan.</p>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="shopping-detail-error" role="alert">
           <AlertCircle size={22} />
           <div>
-            <h2>Gagal memuat detail</h2>
+            <h2>
+              {hasCurrentDetail
+                ? 'Gagal memperbarui detail'
+                : 'Gagal memuat detail'}
+            </h2>
             <p>{errorMessage}</p>
+
+            {hasCurrentDetail && (
+              <p>Data sebelumnya tetap ditampilkan.</p>
+            )}
 
             <button
               type="button"
               onClick={() => void loadDetail()}
+              disabled={isLoading}
             >
               <RefreshCw size={15} />
-              Coba Lagi
+              {isLoading ? 'Memuat...' : 'Coba Lagi'}
             </button>
           </div>
         </div>
-      ) : detail ? (
+      )}
+
+      {hasCurrentDetail && (
         <IngredientDetail data={detail} />
-      ) : null}
+      )}
+
+      {!isLoading && !errorMessage && !hasCurrentDetail && (
+        <div className="shopping-detail-feedback">
+          <ShoppingBasket size={28} />
+          <h2>Detail Belum Tersedia</h2>
+          <p>
+            Data detail bahan baku belum tersedia untuk item ini.
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadDetail()}
+          >
+            <RefreshCw size={15} />
+            Muat Ulang
+          </button>
+        </div>
+      )}
     </main>
   );
 }

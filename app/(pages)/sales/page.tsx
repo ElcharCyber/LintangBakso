@@ -39,13 +39,16 @@ export default function SalesPage() {
   const [loadMessage, setLoadMessage] = useState('');
 
   const loadSales = useCallback(async () => {
+    setLoading(true);
+    setLoadMessage('');
+
     try {
       const result = await getSales();
 
       setSalesData(result);
       setLoadMessage('');
     } catch (error) {
-      setSalesData(null);
+      // Pertahankan data sebelumnya jika refresh gagal.
       setLoadMessage(
         error instanceof Error
           ? error.message
@@ -70,7 +73,6 @@ export default function SalesPage() {
       } catch (error) {
         if (cancelled) return;
 
-        setSalesData(null);
         setLoadMessage(
           error instanceof Error
             ? error.message
@@ -89,11 +91,10 @@ export default function SalesPage() {
       cancelled = true;
     };
   }, []);
-
+  
   async function handleUploadSuccess(result: SalesUploadResult) {
     setHistory((previous) => [result, ...previous]);
     setShowHistory(true);
-    setLoading(true);
 
     await loadSales();
   }
@@ -132,10 +133,10 @@ export default function SalesPage() {
             <StatCard
               title="Total Pendapatan"
               value={
-                loading
-                  ? 'Memuat...'
-                  : salesData
-                    ? formatRupiah(salesData.summary.totalRevenue)
+                salesData
+                  ? formatRupiah(salesData.summary.totalRevenue)
+                  : loading
+                    ? 'Memuat...'
                     : '—'
               }
               description="Total pendapatan penjualan"
@@ -145,10 +146,10 @@ export default function SalesPage() {
             <StatCard
               title="Total Porsi Terjual"
               value={
-                loading
-                  ? 'Memuat...'
-                  : salesData
-                    ? salesData.summary.totalPortions.toLocaleString('id-ID')
+                salesData
+                  ? salesData.summary.totalPortions.toLocaleString('id-ID')
+                  : loading
+                    ? 'Memuat...'
                     : '—'
               }
               description="Jumlah seluruh porsi terjual"
@@ -158,10 +159,10 @@ export default function SalesPage() {
             <StatCard
               title="Catatan Penjualan"
               value={
-                loading
-                  ? 'Memuat...'
-                  : salesData
-                    ? salesData.sales.length.toLocaleString('id-ID')
+                salesData
+                  ? salesData.sales.length.toLocaleString('id-ID')
+                  : loading
+                    ? 'Memuat...'
                     : '—'
               }
               description="Jumlah baris data penjualan"
@@ -169,20 +170,26 @@ export default function SalesPage() {
             />
           </div>
 
-          {!loading && !salesData && (
-            <div className="sales-data-notice">
-              <p>Data penjualan belum tersedia.</p>
+          {loadMessage && (
+            <div className="sales-data-notice" role="alert">
+              <p>
+                {salesData
+                  ? 'Gagal memperbarui data penjualan.'
+                  : 'Data penjualan belum tersedia.'}
+              </p>
+
               <span>
-                {loadMessage || 'Silakan coba kembali setelah layanan tersedia.'}
+                {loadMessage}
+                {salesData &&
+                  ' Data sebelumnya tetap ditampilkan.'}
               </span>
+
               <button
                 type="button"
-                onClick={() => {
-                  setLoading(true);
-                  void loadSales();
-                }}
+                onClick={() => void loadSales()}
+                disabled={loading}
               >
-                Coba Lagi
+                {loading ? 'Memuat...' : 'Coba Lagi'}
               </button>
             </div>
           )}

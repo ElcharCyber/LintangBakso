@@ -1,13 +1,15 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
   ShoppingCart,
   Package,
   ClipboardList,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 
 import { getShoppingList } from '@/lib/services/shopping.service';
@@ -18,22 +20,38 @@ export default function SmartShoppingSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const loadShoppingList = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const result = await getShoppingList();
+      setData(result);
+    } catch (err) {
+      // Pertahankan data sebelumnya ketika request gagal.
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Data daftar belanja belum dapat dimuat.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
 
-    async function loadShoppingList() {
+    async function initialLoad() {
       try {
-        setLoading(true);
-        setError(null);
-
         const result = await getShoppingList();
 
         if (active) {
           setData(result);
+          setError(null);
         }
       } catch (err) {
         if (active) {
-          setData(null);
           setError(
             err instanceof Error
               ? err.message
@@ -47,7 +65,7 @@ export default function SmartShoppingSection() {
       }
     }
 
-    void loadShoppingList();
+    void initialLoad();
 
     return () => {
       active = false;
@@ -61,6 +79,7 @@ export default function SmartShoppingSection() {
     itemsToBuy.filter((item) => item.isPurchased).length;
 
   const totalItems = itemsToBuy.length;
+  const hasData = data !== null;
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('id-ID', {
@@ -82,7 +101,7 @@ export default function SmartShoppingSection() {
   const shoppingItems = [
     {
       name: 'Total bahan perlu dibeli',
-      value: loading
+      value: loading && !hasData
         ? 'Memuat...'
         : data
           ? `${totalItems} bahan`
@@ -90,7 +109,7 @@ export default function SmartShoppingSection() {
     },
     {
       name: 'Estimasi biaya belanja',
-      value: loading
+      value: loading && !hasData
         ? 'Memuat...'
         : data
           ? formatCurrency(data.totalEstimatedCost)
@@ -98,7 +117,7 @@ export default function SmartShoppingSection() {
     },
     {
       name: 'Status daftar belanja',
-      value: loading
+      value: loading && !hasData
         ? 'Memuat...'
         : shoppingStatus,
     },
@@ -126,14 +145,27 @@ export default function SmartShoppingSection() {
 
         <span className="smart-shopping-status">
           {loading
-            ? 'Memuat Data'
+            ? hasData
+              ? 'Memperbarui...'
+              : 'Memuat Data'
             : error
-              ? 'Data Tidak Tersedia'
+              ? hasData
+                ? 'Data Sebelumnya'
+                : 'Data Tidak Tersedia'
               : data?.isStockFallbackZero
                 ? 'Fallback Stok'
-                : 'Data API'}
+                : hasData
+                  ? 'Data API'
+                  : 'Belum Tersedia'}
         </span>
       </div>
+
+      {loading && hasData && (
+        <p className="smart-shopping-description" role="status">
+          <RefreshCw size={14} className="inline-block animate-spin" />
+          {' '}Memperbarui data. Data sebelumnya tetap ditampilkan.
+        </p>
+      )}
 
       <div className="smart-shopping-grid">
         {shoppingItems.map((item, index) => {
@@ -162,8 +194,37 @@ export default function SmartShoppingSection() {
       </div>
 
       {error && (
+        <div role="alert" className="smart-shopping-description">
+          <p>
+            <AlertCircle size={15} className="inline-block" />
+            {' '}
+            {hasData
+              ? `Gagal memperbarui data. Menampilkan data sebelumnya. ${error}`
+              : error}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void loadShoppingList()}
+            disabled={loading}
+            className="dashboard-filter-button"
+            style={{ marginTop: 10 }}
+          >
+            <RefreshCw size={14} />
+            {loading ? 'Memuat...' : 'Coba Lagi'}
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && hasData && totalItems === 0 && (
         <p role="status" className="smart-shopping-description">
-          {error}
+          Belum ada kebutuhan pembelian bahan baku.
+        </p>
+      )}
+
+      {!loading && !error && !hasData && (
+        <p role="status" className="smart-shopping-description">
+          Data daftar belanja belum tersedia.
         </p>
       )}
 

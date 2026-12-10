@@ -5982,28 +5982,6 @@ button:not(:disabled):hover svg,
   }
 }
 
-
-/* SALES KPI - DASHBOARD ALIGNMENT */
-.sales-page-stat-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.sales-page-stat-grid .sales-summary-card {
-  min-height: 170px;
-}
-
-@media (max-width: 1200px) {
-  .sales-page-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
-  .sales-page-stat-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ==========================================================================
    SALES PAGE DASHBOARD STANDARD V3
    Mengikuti token dan standar visual Dashboard
@@ -8740,4 +8718,1330 @@ button:not(:disabled):hover svg,
   .profile-activity-item {
     gap: 10px;
   }
+}
+/* ==========================================================
+   FORECASTING DEMO - RESPONSIVE MOBILE
+   ========================================================== */
+
+.forecast-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.forecast-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.forecast-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--bl-border);
+  border-radius: 10px;
+  background: var(--bl-white);
+  color: var(--bl-black);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.forecast-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--bl-yellow);
+}
+
+.forecast-section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.forecast-section-toolbar p {
+  margin: 0;
+  color: var(--bl-muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.forecast-daily-table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+  text-align: left;
+  font-family: var(--font-nunito), sans-serif;
+}
+
+.forecast-daily-table thead {
+  background: rgb(10 108 68 / 7%);
+}
+
+.forecast-daily-table th,
+.forecast-daily-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--bl-border);
+  color: var(--bl-black);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.forecast-daily-table th {
+  font-weight: 800;
+}
+
+.forecast-daily-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.forecast-daily-table tbody tr:hover {
+  background: rgb(220 38 38 / 5%);
+}
+
+.forecast-daily-table .text-right {
+  text-align: right;
+}
+
+.forecast-trend {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: var(--bl-white);
+  color: var(--bl-black);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.forecast-trend--naik {
+  color: var(--bl-primary);
+}
+
+.forecast-trend--turun {
+  color: var(--bl-red);
+}
+
+.forecast-trend--stabil,
+.forecast-trend--awal {
+  color: var(--bl-black);
+}
+
+@media (max-width: 768px) {
+  .forecast-status-row {
+    gap: 8px;
+  }
+
+  .forecast-section-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .forecast-section-toolbar .forecast-secondary-button {
+    width: 100%;
+  }
+
+  .forecast-chart {
+    height: 260px;
+  }
+}
+
+@media (max-width: 480px) {
+  .forecast-status-row {
+    flex-direction: column;
+  }
+
+  .forecast-status-chip {
+    width: 100%;
+    font-size: 11px;
+  }
+
+  .forecast-section-toolbar p {
+    font-size: 13px;
+  }
+
+  .forecast-panel {
+    padding: 14px;
+  }
+
+  .forecast-chart {
+    height: 230px;
+  }
+
+  .forecast-panel-heading {
+    gap: 10px;
+  }
+
+  .forecast-table-note {
+    font-size: 11px;
+  }
+}
+
+/* Radar Tren - pesan refresh gagal dengan data lama */
+.radar-page .radar-inline-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--bl-red);
+  border-radius: 10px;
+  background: rgb(220 38 38 / 6%);
+  color: var(--bl-red);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.radar-page .radar-inline-error svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+
+/* =========================================================
+   PROFILE - KELOLA AKUN STAFF
+   ========================================================= */
+
+.profile-left-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.profile-staff-card,
+.staff-management-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--bl-border);
+  border-radius: var(--bl-radius-card);
+  background: var(--bl-white);
+}
+
+.profile-staff-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+}
+
+.profile-staff-card-icon {
+  display: flex;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #e8f3ed;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.profile-staff-card-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-staff-card-content h2,
+.staff-management-heading h2 {
+  margin: 0 0 7px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.profile-staff-card-content p,
+.staff-management-heading p {
+  margin: 0;
+  color: var(--bl-text-secondary, #666);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.profile-staff-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 15px;
+  color: var(--bl-primary, #0a6c44);
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.profile-staff-link:hover,
+.staff-management-back:hover {
+  color: #dc2626;
+}
+
+.staff-management-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.staff-management-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: var(--bl-primary, #0a6c44);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.staff-management-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.staff-management-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 17px;
+  border: 1px solid var(--bl-border);
+  border-radius: 12px;
+  background: var(--bl-white);
+}
+
+.staff-management-notice > svg {
+  flex-shrink: 0;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.staff-management-notice strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+
+.staff-management-notice p {
+  margin: 0;
+  color: var(--bl-text-secondary, #666);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  .profile-staff-card,
+  .staff-management-card {
+    padding: 18px;
+  }
+
+  .staff-management-heading {
+    align-items: flex-start;
+  }
+}
+/* =========================================================
+   PROFILE - KELOLA AKUN STAFF
+   ========================================================= */
+
+.profile-left-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.profile-staff-card,
+.staff-management-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--bl-border);
+  border-radius: var(--bl-radius-card);
+  background: var(--bl-white);
+}
+
+.profile-staff-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+}
+
+.profile-staff-card-icon {
+  display: flex;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #e8f3ed;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.profile-staff-card-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-staff-card-content h2,
+.staff-management-heading h2 {
+  margin: 0 0 7px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.profile-staff-card-content p,
+.staff-management-heading p {
+  margin: 0;
+  color: var(--bl-text-secondary, #666);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.profile-staff-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 15px;
+  color: var(--bl-primary, #0a6c44);
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.profile-staff-link:hover,
+.staff-management-back:hover {
+  color: #dc2626;
+}
+
+.staff-management-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.staff-management-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: var(--bl-primary, #0a6c44);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.staff-management-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.staff-management-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 17px;
+  border: 1px solid var(--bl-border);
+  border-radius: 12px;
+  background: var(--bl-white);
+}
+
+.staff-management-notice > svg {
+  flex-shrink: 0;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.staff-management-notice strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+
+.staff-management-notice p {
+  margin: 0;
+  color: var(--bl-text-secondary, #666);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  .profile-staff-card,
+  .staff-management-card {
+    padding: 18px;
+  }
+
+  .staff-management-heading {
+    align-items: flex-start;
+  }
+}
+
+/* =========================================================
+   PROFILE - FORM & DAFTAR AKUN STAFF
+   Tambahkan DI BAWAH blok "PROFILE - KELOLA AKUN STAFF"
+   ========================================================= */
+
+.staff-form {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 24px;
+}
+
+.staff-form-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.staff-form-avatar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #e8f3ed;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.staff-form-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.staff-form-photo-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.staff-form-hint {
+  color: var(--bl-text-secondary, #666);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.staff-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.staff-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.staff-form-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--bl-border);
+  border-radius: 10px;
+  background: var(--bl-white);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.staff-form-input::placeholder {
+  color: var(--bl-text-secondary, #666);
+  opacity: 0.7;
+}
+
+.staff-form-input:focus {
+  border-color: var(--bl-primary, #0a6c44);
+  outline: 2px solid #e8f3ed;
+}
+
+.staff-form-password {
+  position: relative;
+}
+
+.staff-form-password .staff-form-input {
+  padding-right: 46px;
+}
+
+.staff-form-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bl-text-secondary, #666);
+  cursor: pointer;
+}
+
+.staff-form-password-toggle:hover {
+  color: var(--bl-primary, #0a6c44);
+}
+
+.staff-form-error,
+.staff-form-info {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.staff-form-error {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.staff-form-info {
+  background: #e8f3ed;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.staff-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.staff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-list-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 15px;
+  border: 1px solid var(--bl-border);
+  border-radius: 12px;
+  background: var(--bl-white);
+}
+
+.staff-list-avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.staff-list-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.staff-list-info strong {
+  font-size: 14px;
+}
+
+.staff-list-info span {
+  overflow: hidden;
+  color: var(--bl-text-secondary, #666);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .staff-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .staff-form-actions .profile-button-primary {
+    width: 100%;
+  }
+}
+
+/* =========================================================
+   DASHBOARD STAFF DAPUR
+   Tambahkan di bawah blok "PROFILE - FORM & DAFTAR AKUN STAFF".
+   Memakai ulang .staff-form-field, .staff-form-input,
+   .staff-form-hint, .staff-form-error, .staff-form-info.
+   ========================================================= */
+
+.staff-dashboard-date {
+  margin: 0;
+  color: var(--bl-text-secondary, #666);
+  font-size: 15px;
+}
+
+.staff-dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.staff-dashboard-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--bl-border);
+  border-radius: var(--bl-radius-card);
+  background: var(--bl-white);
+}
+
+.staff-dashboard-card h2 {
+  margin: 0 0 18px;
+  color: var(--bl-primary, #0a6c44);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.staff-stock-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 24px;
+  align-items: center;
+}
+
+.staff-stock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.staff-stock-form .profile-button-primary {
+  width: 100%;
+}
+
+.staff-ring-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--bl-primary, #0a6c44);
+}
+
+.staff-ring {
+  position: relative;
+  width: 150px;
+  height: 150px;
+}
+
+.staff-ring svg {
+  display: block;
+}
+
+.staff-ring-track,
+.staff-ring-value {
+  fill: none;
+  stroke-width: 12;
+}
+
+.staff-ring-track {
+  stroke: #e8f3ed;
+}
+
+.staff-ring-value {
+  stroke: var(--bl-primary, #0a6c44);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.staff-ring-percent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.staff-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 15px;
+  border: 1px solid var(--bl-border);
+  border-radius: 12px;
+}
+
+.staff-alert-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.staff-alert-item strong {
+  font-size: 14px;
+}
+
+.staff-alert-item span {
+  color: var(--bl-text-secondary, #666);
+  font-size: 13px;
+}
+
+.staff-status-badge {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.staff-alert-item .staff-status-badge--habis {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.staff-alert-item .staff-status-badge--menipis {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.staff-alert-item .staff-status-badge--aman {
+  background: #e8f3ed;
+  color: var(--bl-primary, #0a6c44);
+}
+
+@media (max-width: 1100px) {
+  .staff-dashboard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .staff-stock-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .staff-dashboard-card {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .staff-dashboard-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* ==========================================================
+   STAFF DAPUR - SELARAS FIGMA
+   Semua aturan di-scope ke .staff-theme supaya owner TIDAK terpengaruh.
+   Pasang class "staff-theme" di root layout staff
+   (mis. <div className="staff-theme owner-dashboard"> atau wrapper staff).
+   Tempel di BAWAH blok "DASHBOARD STAFF DAPUR" di globals.css.
+   ========================================================== */
+
+.staff-theme {
+  /* Override token HANYA di area staff */
+  --bl-primary: #0a6c44;
+  --bl-red: #ff3318;
+  --bl-yellow: #f4c842;
+  --bl-border: #cfd8c4;
+  --bl-muted: #5f7a6a;
+  --bl-text-secondary: #5f7a6a;
+
+  --st-bg: #f3f5e8;
+  --st-green-dark: #0a6c44;
+  --st-green-light: #15a06a;
+  --st-green-soft: #e3efe6;
+  --st-gradient: linear-gradient(100deg, #0a6c44 0%, #15a06a 100%);
+  --st-gradient-v: linear-gradient(160deg, #0a6c44 0%, #15a06a 100%);
+  --st-radius-card: 24px;
+  --st-radius-control: 14px;
+
+  min-height: 100vh;
+  background: var(--st-bg);
+  color: var(--st-green-dark);
+  font-family: var(--font-nunito), sans-serif;
+}
+
+.staff-theme h1,
+.staff-theme h2,
+.staff-theme h3 {
+  color: var(--st-green-dark);
+  font-family: var(--font-nunito), sans-serif;
+}
+
+/* ---------- Sidebar ---------- */
+.staff-theme .app-sidebar {
+  background: var(--bl-white);
+  border-right: 1px solid var(--bl-border);
+}
+.staff-theme .app-sidebar a,
+.staff-theme .app-sidebar button {
+  color: var(--st-green-dark);
+  font-size: 15px;
+  font-weight: 600;
+}
+.staff-theme .app-sidebar a[aria-current="page"],
+.staff-theme .app-sidebar .is-active {
+  border-radius: var(--st-radius-control);
+  background: var(--bl-red);
+  color: var(--bl-white);
+}
+.staff-theme .app-sidebar a:hover:not([aria-current="page"]):not(.is-active) {
+  background: var(--st-green-soft);
+  color: var(--st-green-dark);
+}
+
+/* ---------- Header hijau ---------- */
+.staff-theme .app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 24px 0;
+  padding: 18px 26px;
+  border-radius: var(--st-radius-card);
+  background: var(--st-gradient);
+  color: var(--bl-white);
+  box-shadow: 0 6px 18px rgb(10 108 68 / 18%);
+}
+.staff-theme .app-header h1,
+.staff-theme .app-header span,
+.staff-theme .app-header p,
+.staff-theme .app-header svg {
+  color: var(--bl-white);
+}
+.staff-theme .app-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+/* ---------- Chip status & filter ---------- */
+.staff-theme .dashboard-filter-status,
+.staff-theme .dashboard-badge {
+  padding: 8px 16px;
+  border: 1px solid var(--bl-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--st-green-dark);
+  font-size: 13px;
+  font-weight: 500;
+}
+.staff-theme .dashboard-filter-date {
+  color: var(--st-green-dark);
+  font-size: 22px;
+  font-weight: 500;
+}
+.staff-theme .dashboard-filter-button {
+  min-height: 48px;
+  padding: 10px 24px;
+  border: 1px solid var(--bl-border);
+  border-radius: var(--st-radius-control);
+  background: var(--bl-white);
+  color: var(--st-green-dark);
+  font-size: 16px;
+  font-weight: 600;
+}
+.staff-theme .dashboard-filter-button:hover,
+.staff-theme .dashboard-filter-button:active,
+.staff-theme .dashboard-filter-button--active {
+  border-color: var(--bl-red);
+  background: var(--bl-red);
+  color: var(--bl-white);
+}
+
+/* ---------- Kartu umum ---------- */
+.staff-theme .staff-dashboard-card,
+.staff-theme .sales-summary-card,
+.staff-theme .smart-shopping-card,
+.staff-theme .menu-preparation-card {
+  padding: 26px;
+  border: 1.5px solid var(--bl-border);
+  border-radius: var(--st-radius-card);
+  background: var(--bl-white);
+  box-shadow: none;
+}
+.staff-theme .staff-dashboard-card h2,
+.staff-theme .smart-shopping-title,
+.staff-theme .menu-preparation-title {
+  margin: 0 0 18px;
+  color: var(--st-green-dark);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ---------- KPI ---------- */
+.staff-theme .staff-dashboard-stats,
+.staff-theme .sales-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+}
+.staff-theme .sales-summary-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: var(--st-green-dark);
+  color: var(--bl-white);
+}
+.staff-theme .sales-summary-label {
+  color: var(--st-green-dark);
+  font-size: 16px;
+  font-weight: 500;
+}
+.staff-theme .sales-summary-value {
+  color: var(--st-green-dark);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.staff-theme .sales-summary-description {
+  color: var(--bl-red);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- Status pengisian stok (form + ilustrasi) ---------- */
+.staff-theme .staff-stock-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: 24px;
+  align-items: center;
+}
+.staff-theme .staff-stock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.staff-theme .staff-stock-illustration {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.staff-theme .staff-stock-illustration img {
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.staff-theme .staff-form-field {
+  color: var(--st-green-dark);
+  font-size: 18px;
+  font-weight: 700;
+}
+.staff-theme .staff-form-input {
+  min-height: 56px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--bl-border);
+  border-radius: var(--st-radius-control);
+  color: var(--st-green-dark);
+  font-size: 18px;
+  font-weight: 400;
+}
+.staff-theme .staff-form-input:focus {
+  border-color: var(--st-green-dark);
+  outline: 2px solid var(--st-green-soft);
+}
+.staff-theme .staff-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 10px;
+}
+.staff-theme .staff-stock-form .profile-button-primary,
+.staff-theme .profile-button-primary {
+  min-height: 60px;
+  border-color: var(--bl-red);
+  border-radius: var(--st-radius-control);
+  background: var(--bl-red);
+  color: var(--bl-white);
+  font-size: 20px;
+  font-weight: 700;
+}
+.staff-theme .profile-button-primary:hover {
+  border-color: #d9250c;
+  background: #d9250c;
+}
+
+/* ---------- Smart Belanja ---------- */
+.staff-theme .smart-shopping-card .smart-shopping-title {
+  margin: 0;
+}
+.staff-theme .smart-shopping-description {
+  color: var(--st-green-dark);
+  font-size: 13px;
+}
+.staff-theme .staff-shopping-link {
+  color: var(--st-green-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+.staff-theme .staff-shopping-pills {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0;
+}
+.staff-theme .staff-shopping-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--st-gradient);
+  color: var(--bl-white);
+  font-size: 12px;
+}
+.staff-theme .staff-shopping-pill strong {
+  color: var(--bl-white);
+  font-size: 15px;
+  font-weight: 800;
+}
+.staff-theme .staff-shopping-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.staff-theme .staff-shopping-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--st-green-dark);
+  font-size: 13px;
+}
+.staff-theme .staff-shopping-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--bl-red);
+}
+.staff-theme .staff-shopping-row .staff-qty {
+  margin-left: auto;
+  min-width: 108px;
+  padding: 2px 12px;
+  border-radius: 4px;
+  background: var(--st-gradient);
+  color: var(--bl-white);
+  font-size: 12px;
+  text-align: center;
+}
+.staff-theme .smart-shopping-button {
+  width: 100%;
+  min-height: 40px;
+  border-color: var(--bl-red);
+  border-radius: 12px;
+  background: var(--bl-red);
+  color: var(--bl-white);
+  font-size: 14px;
+  font-weight: 700;
+}
+.staff-theme .smart-shopping-button:hover,
+.staff-theme .smart-shopping-button:active {
+  border-color: #d9250c;
+  background: #d9250c;
+  color: var(--bl-white);
+}
+
+/* ---------- Cincin progres ---------- */
+.staff-theme .staff-ring-wrap {
+  gap: 18px;
+  color: var(--st-green-dark);
+}
+.staff-theme .staff-ring {
+  width: 220px;
+  height: 220px;
+}
+.staff-theme .staff-ring-track,
+.staff-theme .staff-ring-value {
+  stroke-width: 18;
+}
+.staff-theme .staff-ring-track {
+  stroke: #ffd5cf;
+}
+.staff-theme .staff-ring-value {
+  stroke: var(--bl-red);
+}
+.staff-theme .staff-ring-percent {
+  color: var(--st-green-dark);
+  font-size: 40px;
+  font-weight: 800;
+}
+.staff-theme .staff-ring-caption {
+  color: var(--st-green-dark);
+  font-size: 32px;
+  font-weight: 800;
+}
+
+/* ---------- Ringkasan AI (panel hijau) ---------- */
+.staff-theme .ai-summary-card {
+  padding: 26px;
+  border: 0;
+  border-radius: var(--st-radius-card);
+  background: var(--st-gradient-v);
+  box-shadow: none;
+}
+.staff-theme .ai-summary-title {
+  color: var(--bl-white);
+  font-size: 24px;
+  font-weight: 700;
+}
+.staff-theme .ai-summary-description {
+  color: rgb(255 255 255 / 80%);
+}
+.staff-theme .ai-summary-icon {
+  background: rgb(255 255 255 / 14%);
+  color: var(--bl-yellow);
+}
+.staff-theme .ai-summary-status {
+  border: 0;
+  background: rgb(255 255 255 / 16%);
+  color: var(--bl-white);
+  font-weight: 500;
+}
+.staff-theme .ai-summary-highlight {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.staff-theme .ai-summary-highlight-title,
+.staff-theme .ai-summary-action-title,
+.staff-theme .ai-summary-highlight-title h3 {
+  color: var(--bl-yellow);
+  font-size: 15px;
+  font-weight: 600;
+}
+.staff-theme .ai-summary-highlight-text,
+.staff-theme .ai-summary-action-item {
+  color: var(--bl-white);
+  font-size: 18px;
+  line-height: 1.6;
+}
+.staff-theme .ai-summary-action-icon {
+  color: var(--bl-yellow);
+}
+.staff-theme .ai-summary-recommendation {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--bl-yellow);
+  color: var(--st-green-dark);
+  font-size: 18px;
+  line-height: 1.55;
+}
+.staff-theme .ai-summary-recommendation strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+.staff-theme .ai-summary-disclaimer {
+  margin: 14px 0 0;
+  color: rgb(255 255 255 / 85%);
+  font-size: 13px;
+}
+
+/* ---------- Tabel Menu yang Perlu Disiapkan ---------- */
+.staff-theme .menu-preparation-table-wrapper {
+  margin-top: 12px;
+  border: 0;
+  border-radius: 0;
+}
+.staff-theme .menu-preparation-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.staff-theme .menu-preparation-table thead {
+  background: transparent;
+}
+.staff-theme .menu-preparation-table th {
+  padding: 18px 22px;
+  background: var(--st-gradient);
+  color: var(--bl-white);
+  font-size: 17px;
+  font-weight: 600;
+}
+.staff-theme .menu-preparation-table th:first-child {
+  border-radius: 999px 0 0 999px;
+}
+.staff-theme .menu-preparation-table th:last-child {
+  border-radius: 0 999px 999px 0;
+}
+.staff-theme .menu-preparation-table td {
+  padding: 22px;
+  border-top: 0;
+  border-bottom: 1px solid var(--bl-border);
+  color: var(--st-green-dark);
+  font-size: 18px;
+}
+.staff-theme .menu-preparation-item-name {
+  font-weight: 500;
+}
+.staff-theme .menu-preparation-quantity {
+  color: var(--st-green-dark) !important;
+  font-weight: 500;
+}
+.staff-theme .menu-preparation-row-status {
+  padding: 6px 16px;
+  background: var(--st-green-soft);
+  color: var(--st-green-dark);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* ---------- Responsif ---------- */
+@media (max-width: 1100px) {
+  .staff-theme .staff-dashboard-stats,
+  .staff-theme .sales-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .staff-theme .staff-stock-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .staff-theme .app-header {
+    margin: 12px 14px 0;
+    padding: 14px 16px;
+  }
+  .staff-theme .app-header h1 { font-size: 18px; }
+  .staff-theme .staff-dashboard-stats,
+  .staff-theme .sales-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .staff-theme .sales-summary-value { font-size: 32px; }
+  .staff-theme .staff-dashboard-card,
+  .staff-theme .smart-shopping-card,
+  .staff-theme .menu-preparation-card,
+  .staff-theme .ai-summary-card { padding: 18px; }
+  .staff-theme .staff-ring { width: 170px; height: 170px; }
+  .staff-theme .staff-ring-caption { font-size: 24px; }
+  .staff-theme .menu-preparation-table th,
+  .staff-theme .menu-preparation-table td { font-size: 14px; padding: 14px; }
 }

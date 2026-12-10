@@ -11,7 +11,7 @@ import {
   ShoppingBasket,
 } from 'lucide-react';
 
-import type { ShoppingItem, ShoppingListData } from '@/lib/types';
+import type { ShoppingListData } from '@/lib/types';
 import {
   formatCurrency,
   formatNumber,
@@ -32,7 +32,22 @@ export default function ShoppingList({
   onSuccess,
   previewMode = false,
 }: ShoppingListProps) {
-  const [items, setItems] = useState<ShoppingItem[]>(data.items);
+  const [itemsState, setItemsState] = useState({
+    sourceItems: data.items,
+    items: data.items,
+  });
+
+  // Sinkronisasi state ketika data dari parent berubah.
+  // React akan melakukan render ulang sebelum menampilkan hasilnya.
+  if (itemsState.sourceItems !== data.items) {
+    setItemsState({
+      sourceItems: data.items,
+      items: data.items,
+    });
+  }
+
+  const items = itemsState.items;
+
   const [loadingItems, setLoadingItems] = useState<string[]>([]);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [activeTab, setActiveTab] = useState<ShoppingTab>('tomorrow');
@@ -51,11 +66,12 @@ export default function ShoppingList({
     setLoadingItems((previous) => [...previous, itemId]);
 
     if (previewMode) {
-      setItems((previous) =>
-        previous.map((item) =>
+      setItemsState((current) => ({
+        ...current,
+        items: current.items.map((item) =>
           item.id === itemId ? { ...item, isPurchased } : item,
         ),
-      );
+      }));
 
       setLoadingItems((previous) =>
         previous.filter((id) => id !== itemId),
@@ -66,11 +82,12 @@ export default function ShoppingList({
     try {
       await updateShoppingItemStatus(itemId, isPurchased);
 
-      setItems((previous) =>
-        previous.map((item) =>
+      setItemsState((current) => ({
+        ...current,
+        items: current.items.map((item) =>
           item.id === itemId ? { ...item, isPurchased } : item,
         ),
-      );
+      }));
 
       onSuccess?.();
     } catch (error) {
@@ -98,9 +115,14 @@ export default function ShoppingList({
     setLoadingItems(remainingItems.map((item) => item.id));
 
     if (previewMode) {
-      setItems((previous) =>
-        previous.map((item) => ({ ...item, isPurchased: true })),
-      );
+      setItemsState((current) => ({
+        ...current,
+        items: current.items.map((item) => ({
+          ...item,
+          isPurchased: true,
+        })),
+      }));
+
       setLoadingItems([]);
       setIsMarkingAll(false);
       return;
@@ -110,13 +132,14 @@ export default function ShoppingList({
       for (const item of remainingItems) {
         await updateShoppingItemStatus(item.id, true);
 
-        setItems((previous) =>
-          previous.map((current) =>
-            current.id === item.id
-              ? { ...current, isPurchased: true }
-              : current,
+        setItemsState((current) => ({
+          ...current,
+          items: current.items.map((currentItem) =>
+            currentItem.id === item.id
+              ? { ...currentItem, isPurchased: true }
+              : currentItem,
           ),
-        );
+        }));
       }
 
       onSuccess?.();
@@ -199,6 +222,7 @@ export default function ShoppingList({
             <span>Progres pembelian</span>
             <strong>{Math.round(progress)}%</strong>
           </div>
+
           <div
             className="shopping-progress-track"
             role="progressbar"
@@ -209,6 +233,7 @@ export default function ShoppingList({
           >
             <span style={{ width: `${progress}%` }} />
           </div>
+
           <small>
             {purchasedCount} dari {items.length} bahan telah dibeli
           </small>
@@ -223,7 +248,11 @@ export default function ShoppingList({
 
       <div className="shopping-list-panel">
         <div className="shopping-tabs-header">
-          <div className="shopping-tabs" role="tablist" aria-label="Daftar belanja">
+          <div
+            className="shopping-tabs"
+            role="tablist"
+            aria-label="Daftar belanja"
+          >
             <button
               type="button"
               role="tab"
@@ -295,7 +324,9 @@ export default function ShoppingList({
               <ShoppingBasket size={28} />
             </div>
             <h3>Belum Ada Daftar Belanja</h3>
-            <p>Belum ada kebutuhan pembelian bahan baku yang tersedia.</p>
+            <p>
+              Belum ada kebutuhan pembelian bahan baku yang tersedia.
+            </p>
           </div>
         ) : (
           <div className="shopping-table-wrapper">
@@ -322,22 +353,28 @@ export default function ShoppingList({
                       <td className="shopping-item-name">
                         {item.ingredientName}
                       </td>
+
                       <td className="text-right">
                         {formatNumber(item.grossRequirement)}
                       </td>
+
                       <td className="text-right">
                         {formatNumber(item.remainingStock)}
                       </td>
+
                       <td className="text-right shopping-number-strong">
                         {formatNumber(item.netRequirement)}
                       </td>
+
                       <td className="text-right">
                         {formatNumber(item.purchaseQuantity)}{' '}
                         {item.purchaseUnit}
                       </td>
+
                       <td className="text-right shopping-cost-value">
                         {formatCurrency(item.estimatedSubtotal)}
                       </td>
+
                       <td className="text-center">
                         <label className="shopping-purchase-control">
                           <input
@@ -351,6 +388,7 @@ export default function ShoppingList({
                               )
                             }
                           />
+
                           <span
                             className={
                               item.isPurchased
@@ -366,6 +404,7 @@ export default function ShoppingList({
                           </span>
                         </label>
                       </td>
+
                       <td className="text-center">
                         <Link
                           href={`/shopping/${encodeURIComponent(item.id)}`}
