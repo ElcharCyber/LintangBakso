@@ -1,4 +1,3 @@
-
 import type { User } from '@/lib/types';
 import { createClient } from '@/lib/supabase/server';
 
@@ -7,13 +6,27 @@ export interface LoginPayload {
   password: string;
 }
 
+export class AuthServiceError extends Error {
+  code: 'UNAUTHORIZED' | 'FORBIDDEN' | 'INTERNAL_ERROR';
+  status: 401 | 403 | 500;
+
+  constructor(
+    code: 'UNAUTHORIZED' | 'FORBIDDEN' | 'INTERNAL_ERROR',
+    message: string,
+    status: 401 | 403 | 500,
+  ) {
+    super(message);
+    this.name = 'AuthServiceError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
 /**
  * Login menggunakan Supabase Auth.
  * Sesi akan dikelola melalui cookie oleh Supabase SSR.
  */
-export async function login(
-  payload: LoginPayload,
-): Promise<User> {
+export async function login(payload: LoginPayload): Promise<User> {
   const supabase = await createClient();
 
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -22,18 +35,26 @@ export async function login(
   });
 
   if (error || !data.user) {
-    throw new Error('Email atau password tidak valid.');
+    throw new AuthServiceError(
+      'UNAUTHORIZED',
+      'Email atau password salah',
+      401,
+    );
   }
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('id, full_name, email, phone, avatar_url, role')
+    .select('id, full_name, email, phone, avatar_url, role, created_at')
     .eq('id', data.user.id)
     .single();
 
   if (profileError || !profile) {
     await supabase.auth.signOut();
-    throw new Error('Profil pengguna tidak ditemukan.');
+    throw new AuthServiceError(
+      'FORBIDDEN',
+      'Profil pengguna tidak ditemukan.',
+      403,
+    );
   }
 
   return {
@@ -43,6 +64,7 @@ export async function login(
     phone: profile.phone,
     avatarUrl: profile.avatar_url,
     role: profile.role,
+    createdAt: profile.created_at,
   };
 }
 
@@ -55,7 +77,11 @@ export async function logout(): Promise<void> {
   const { error } = await supabase.auth.signOut();
 
   if (error) {
-    throw new Error('Gagal keluar dari akun.');
+    throw new AuthServiceError(
+      'INTERNAL_ERROR',
+      'Gagal keluar dari akun.',
+      500,
+    );
   }
 }
 
@@ -65,8 +91,7 @@ export async function logout(): Promise<void> {
 export async function getCurrentUser(): Promise<User | null> {
   const supabase = await createClient();
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getUser();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
 
   if (authError || !authData.user) {
     return null;
@@ -74,7 +99,7 @@ export async function getCurrentUser(): Promise<User | null> {
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('id, full_name, email, phone, avatar_url, role')
+    .select('id, full_name, email, phone, avatar_url, role, created_at')
     .eq('id', authData.user.id)
     .single();
 
@@ -89,5 +114,6 @@ export async function getCurrentUser(): Promise<User | null> {
     phone: profile.phone,
     avatarUrl: profile.avatar_url,
     role: profile.role,
+    createdAt: profile.created_at,
   };
 }

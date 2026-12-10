@@ -1,8 +1,9 @@
-﻿import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
 import { requireOwner } from '@/lib/services/authorization.service';
 import StaffManagementPageLayout from '@/components/profile/StaffManagementPageLayout';
 
-export default async function StaffManagementPage() {
+async function StaffManagementContent() {
   let user;
 
   try {
@@ -16,4 +17,12 @@ export default async function StaffManagementPage() {
   }
 
   return <StaffManagementPageLayout user={user} />;
+}
+
+export default function StaffManagementPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <StaffManagementContent />
+    </Suspense>
+  );
 }

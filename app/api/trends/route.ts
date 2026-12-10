@@ -1,185 +1,177 @@
-﻿import { NextResponse } from "next/server";
+import { NextRequest } from 'next/server';
+import {
+  buildEmptyTrendsFallback,
+  fetchMarketTrendsFromAIService,
+  generateMarketTrendsWithGemini,
+  getJakartaDateString,
+  persistMarketTrends,
+  readCachedTrendsAndSummary,
+} from '@/lib/ai';
+import { apiError, apiSuccess, requireRole } from '@/lib/api-helpers';
+import { createAdminClient } from '@/lib/supabase/admin';
+import type { MarketTrendsData } from '@/lib/types';
+import { validateTrendsQuery } from '@/lib/validations/trends.schema';
 
-type JsonObject = Record<string, unknown>;
+async function persistTrendsAndSummary(
+  supabase: ReturnType<typeof createAdminClient> | Awaited<ReturnType<typeof requireRole>>['supabase'],
+  data: MarketTrendsData,
+  trendDate: string,
+) {
+  if (!supabase) return;
 
-function asObject(value: unknown): JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as JsonObject)
-    : {};
-}
-
-function asArray(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function asString(value: unknown, fallback = ""): string {
-  return typeof value === "string" ? value : fallback;
-}
-
-function asNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function asStringList(value: unknown): string[] {
-  return asArray(value).filter(
-    (item): item is string => typeof item === "string",
+  const persistTrendsResult = await persistMarketTrends(
+    supabase,
+    data.commodities,
+    data.foodTrends,
+    trendDate,
   );
-}
 
-export async function GET() {
-  const baseUrl = process.env.AI_BASE_URL?.replace(/\/+$/, "");
-
-  if (!baseUrl) {
-    return NextResponse.json(
-      {
-        success: false,
-        message: "Konfigurasi AI_BASE_URL belum tersedia.",
-      },
-      { status: 500 },
+  if (persistTrendsResult.error) {
+    console.warn(
+      '[GET /api/trends] Failed to persist market_trends:',
+      persistTrendsResult.error,
     );
   }
 
-  try {
-    const response = await fetch(
-      `${baseUrl}/api/v1/ai/market-trends/cache`,
-      {
-        method: "GET",
-        cache: "no-store",
-        headers: process.env.AI_API_KEY
-          ? { "X-API-Key": process.env.AI_API_KEY }
-          : undefined,
-        signal: AbortSignal.timeout(20_000),
-      },
+  // Simpan ringkasan eksekutif terbaru (non-blocking jika schema butuh run_id khusus).
+  const { error: summaryInsertError } = await supabase
+    .from('executive_summaries')
+    .insert({
+      headline: data.executiveSummary.headline,
+      content: data.executiveSummary.content,
+      action_items: data.executiveSummary.actionItems,
+    });
+
+  if (summaryInsertError) {
+    console.warn(
+      '[GET /api/trends] Failed to persist executive_summaries:',
+      summaryInsertError.message,
     );
+  }
+}
 
-    const result = (await response.json().catch(() => null)) as
-      | JsonObject
-      | null;
+export async function GET(request: NextRequest) {
+  const auth = await requireRole(['owner']);
 
-    if (!response.ok || !result?.success) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Gagal mengambil data cache dari AI Service.",
-          error: {
-            message: `AI Service mengembalikan HTTP ${response.status}.`,
-          },
-        },
-        { status: 502 },
+  if (auth.error) {
+    return auth.error;
+  }
+
+  const rawRefresh = request.nextUrl.searchParams.get('refresh');
+  const validation = validateTrendsQuery({
+    refresh: rawRefresh ?? undefined,
+  });
+
+  if (!validation.success) {
+    const details = validation.error.issues.map((issue) => ({
+      field: 'refresh',
+      message: issue.message,
+    }));
+
+    return apiError(
+      'VALIDATION_ERROR',
+      'Parameter query market trends tidak valid.',
+      422,
+      details,
+    );
+  }
+
+  const { refresh } = validation.data;
+
+  try {
+    const cachedResponse = await readCachedTrendsAndSummary(auth.supabase);
+
+    if (!cachedResponse.ok) {
+      console.error('[GET /api/trends] Cache read error:', cachedResponse.error);
+      return apiError(
+        'INTERNAL_ERROR',
+        'Gagal membaca data market trends dari database.',
+        500,
       );
     }
 
-    const root = asObject(result.data);
-    const priceCache = asObject(root.commodityPrices);
-    const trendCache = asObject(root.culinaryTrends);
-    const summaryCache = asObject(root.executiveSummary);
+    const cached = cachedResponse.result;
+    const shouldRefresh = refresh || cached.isStale || !cached.hasAnyData;
 
-    const priceReport = asObject(priceCache.payload);
-    const trendReport = asObject(trendCache.payload);
-    const summaryReport = asObject(summaryCache.payload);
+    if (!shouldRefresh) {
+      return apiSuccess(
+        cached.data,
+        'Data market trends berhasil diambil',
+        200,
+        { isFallback: false },
+      );
+    }
 
-    const priceDate = asString(
-      priceReport.tanggal,
-      asString(priceReport.generated_at),
-    );
+    const todayJakarta = getJakartaDateString(0);
+    const writer = process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? createAdminClient()
+      : auth.supabase;
 
-    const trendDate = asString(
-      trendReport.tanggal,
-      asString(trendReport.generated_at),
-    );
+    // 1. Jika Python AI Service (AI_BASE_URL / NEXT_PUBLIC_AI_API_URL) tersedia, coba ambil dari sana terlebih dahulu.
+    const aiServiceResult = await fetchMarketTrendsFromAIService();
+    if (aiServiceResult.ok) {
+      await persistTrendsAndSummary(writer, aiServiceResult.data, todayJakarta);
 
-    const commodities = asArray(priceReport.komoditas).map((item) => {
-      const commodity = asObject(item);
-      const sources = asStringList(commodity.sumber_berita);
-
-      return {
-        name: asString(commodity.nama_komoditas, "Komoditas"),
-        type: "commodity" as const,
-        date: priceDate,
-        region: asString(root.wilayah, asString(priceReport.wilayah)),
-        price: asNumber(commodity.harga_per_kg),
-        changePercentage: asNumber(commodity.persentase_perubahan),
-        source: sources.length
-          ? sources.join(", ")
-          : "Sumber tidak dicantumkan",
-      };
-    });
-
-    const foodTrends = asArray(trendReport.tren).map((item) => {
-      const trend = asObject(item);
-
-      return {
-        name: asString(trend.nama_tren, "Tren kuliner"),
-        type: "food_trend" as const,
-        date: trendDate,
-        payload: {
-          description: asString(trend.deskripsi),
-          recommendation: asString(trend.saran_aksi),
-          category: asString(trend.kategori, "lainnya"),
-          popularity: asString(trend.tingkat_popularitas),
-          relevance: asString(trend.relevansi_bakso_lintang),
-          keywords: asStringList(trend.kata_kunci),
-          sources: asStringList(trend.sumber_berita),
+      return apiSuccess(
+        aiServiceResult.data,
+        'Data Radar Tren berhasil diambil.',
+        200,
+        {
+          isFallback: aiServiceResult.isFallback,
+          ...(aiServiceResult.fallbackReason
+            ? { fallbackReason: aiServiceResult.fallbackReason }
+            : {}),
         },
-      };
-    });
+      );
+    }
 
-    const recommendations = asArray(summaryReport.rekomendasi).map(asObject);
+    // 2. Gunakan Gemini REST API (GEMINI_API_KEY) jika AI Service eksternal tidak dikonfigurasi atau gagal.
+    const geminiResult = await generateMarketTrendsWithGemini(todayJakarta);
 
-    const executiveSummary = {
-      headline: asString(
-        recommendations[0]?.judul,
-        "Ringkasan Eksekutif",
-      ),
-      content: asString(summaryReport.ringkasan_eksekutif),
-      actionItems: recommendations
-        .map((item) => asString(item.aksi))
-        .filter(Boolean),
-      generatedAt: asString(
-        summaryReport.generated_at,
-        asString(summaryCache.cachedAt),
-      ),
+    if (!geminiResult.ok) {
+      const fallbackData = cached.hasAnyData
+        ? cached.data
+        : buildEmptyTrendsFallback();
+
+      const fallbackReasons = [
+        aiServiceResult.configured ? aiServiceResult.reason : null,
+        geminiResult.reason,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return apiSuccess(
+        fallbackData,
+        'Data market trends berhasil diambil',
+        200,
+        {
+          isFallback: true,
+          fallbackReason: fallbackReasons || geminiResult.reason,
+        },
+      );
+    }
+
+    const freshData: MarketTrendsData = {
+      commodities: geminiResult.commodities,
+      foodTrends: geminiResult.foodTrends,
+      executiveSummary: geminiResult.executiveSummary,
     };
 
-    const aiMeta = asObject(result.meta);
+    await persistTrendsAndSummary(writer, freshData, todayJakarta);
 
-    return NextResponse.json({
-      success: true,
-      message: "Data Radar Tren berhasil diambil.",
-      data: {
-        commodities,
-        foodTrends,
-        executiveSummary,
-      },
-      meta: {
-        timestamp: new Date().toISOString(),
-        isFallback: aiMeta.isFallback === true,
-        ...(typeof aiMeta.isFallback === "boolean" &&
-        aiMeta.isFallback === true
-          ? {
-              fallbackReason:
-                "Data Radar Tren dibaca dari cache AI yang tersimpan.",
-            }
-          : {}),
-      },
-    });
+    return apiSuccess(
+      freshData,
+      'Data market trends berhasil diambil',
+      200,
+      { isFallback: false },
+    );
   } catch (error) {
-    const isTimeout =
-      error instanceof Error &&
-      (error.name === "TimeoutError" || error.name === "AbortError");
+    console.error('[GET /api/trends] Unexpected error:', error);
 
-    return NextResponse.json(
-      {
-        success: false,
-        message: isTimeout
-          ? "AI Service membutuhkan waktu terlalu lama."
-          : "Tidak dapat terhubung ke AI Service.",
-        error: {
-          message:
-            error instanceof Error ? error.message : "Kesalahan tidak diketahui.",
-        },
-      },
-      { status: isTimeout ? 504 : 502 },
+    return apiError(
+      'INTERNAL_ERROR',
+      'Terjadi kesalahan server saat mengambil data market trends.',
+      500,
     );
   }
 }

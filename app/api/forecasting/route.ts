@@ -1,9 +1,32 @@
-
-import { NextResponse } from 'next/server';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { NextRequest } from 'next/server';
+import { apiError, apiSuccess, requireRole } from '@/lib/api-helpers';
+import type {
+  DailyForecast,
+  ForecastingData,
+  ForecastingSummary,
+  MenuForecast,
+} from '@/lib/types';
+import { validateForecastingQuery } from '@/lib/validations/forecasting.schema';
 
-interface ForecastRow {
+type JoinedMenu = {
+  id: string;
+  name: string;
+};
+
+type MenuForecastRow = {
+  id: string;
+  menu_id: string;
+  target_date: string;
+  predicted_quantity: number;
+  lower_bound: number;
+  upper_bound: number;
+  estimated_revenue: number;
+  menus: JoinedMenu | JoinedMenu[] | null;
+};
+
+interface DemoForecastRow {
   date: string;
   item_name: string;
   model_used: string;
@@ -15,31 +38,117 @@ interface ForecastRow {
   is_inactive: string | boolean;
 }
 
+interface CompatibleMenuForecast extends MenuForecast {
+  p80DailyShare: number;
+  p90DailyShare: number;
+  weeklyP80Ceil: number;
+  weeklyP90Ceil: number;
+  isInactive: boolean;
+  modelUsed: string;
+}
+
+interface CompatibleDailyForecast {
+  date: string;
+  items: CompatibleMenuForecast[];
+}
+
 function toNumber(value: string | number): number {
   const result = Number(value);
   return Number.isFinite(result) ? result : 0;
 }
 
-function isInactive(value: string | boolean): boolean {
+function isInactiveRow(value: string | boolean): boolean {
   return value === true || String(value).toLowerCase() === 'true';
 }
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const days = Number(searchParams.get('days') ?? 7);
+function slugifyMenuId(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
-    if (!Number.isInteger(days) || days < 1 || days > 7) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'Parameter days harus berupa bilangan bulat antara 1 dan 7.',
-          error: { code: 'VALIDATION_ERROR' },
-        },
-        { status: 422 },
-      );
+function computeForecastSummary(forecasts: DailyForecast[]): ForecastingSummary {
+  if (forecasts.length === 0) {
+    return {
+      peakDemandDay: '',
+      topPredictedMenu: '',
+      expectedRevenueTrend: 0,
+    };
+  }
+
+  let peakDemandDay = forecasts[0].date;
+  let peakDemandQty = -1;
+
+  const menuTotals = new Map<string, { name: string; quantity: number }>();
+  const dailyRevenues: number[] = [];
+
+  for (const day of forecasts) {
+    let dayQty = 0;
+    let dayRev = 0;
+
+    for (const item of day.items) {
+      dayQty += item.predictedQuantity;
+      dayRev += item.estimatedRevenue;
+
+      const existing = menuTotals.get(item.menuId);
+      if (existing) {
+        existing.quantity += item.predictedQuantity;
+      } else {
+        menuTotals.set(item.menuId, {
+          name: item.menuName,
+          quantity: item.predictedQuantity,
+        });
+      }
     }
 
+    if (dayQty > peakDemandQty) {
+      peakDemandQty = dayQty;
+      peakDemandDay = day.date;
+    }
+
+    dailyRevenues.push(dayRev);
+  }
+
+  let topPredictedMenu = '';
+  let topMenuQty = -1;
+  for (const entry of menuTotals.values()) {
+    if (entry.quantity > topMenuQty) {
+      topMenuQty = entry.quantity;
+      topPredictedMenu = entry.name;
+    }
+  }
+
+  let expectedRevenueTrend = 0;
+  if (dailyRevenues.length >= 2) {
+    const mid = Math.floor(dailyRevenues.length / 2);
+    const firstHalf = dailyRevenues.slice(0, mid);
+    const secondHalf = dailyRevenues.slice(mid);
+
+    const avgFirst =
+      firstHalf.reduce((sum, val) => sum + val, 0) / firstHalf.length;
+    const avgSecond =
+      secondHalf.reduce((sum, val) => sum + val, 0) / secondHalf.length;
+
+    if (avgFirst > 0) {
+      expectedRevenueTrend = Number(
+        (((avgSecond - avgFirst) / avgFirst) * 100).toFixed(2),
+      );
+    }
+  }
+
+  return {
+    peakDemandDay,
+    topPredictedMenu,
+    expectedRevenueTrend,
+  };
+}
+
+async function readDemoForecastingData(
+  days: number,
+): Promise<ForecastingData | null> {
+  try {
     const filePath = path.join(
       process.cwd(),
       'public',
@@ -48,14 +157,11 @@ export async function GET(request: Request) {
     );
 
     const rawData = await readFile(filePath, 'utf8');
-
-    // Menghapus UTF-8 BOM jika ada.
     const cleanData = rawData.replace(/^\uFEFF/, '');
+    const rows = JSON.parse(cleanData) as DemoForecastRow[];
 
-    const rows = JSON.parse(cleanData) as ForecastRow[];
-
-    if (!Array.isArray(rows)) {
-      throw new Error('Format dataset forecasting harus berupa array.');
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return null;
     }
 
     const dates = [...new Set(rows.map((row) => row.date))]
@@ -64,49 +170,256 @@ export async function GET(request: Request) {
 
     const selectedRows = rows.filter((row) => dates.includes(row.date));
 
-    const forecasts = dates.map((date) => ({
+    const forecasts: CompatibleDailyForecast[] = dates.map((date) => ({
       date,
       items: selectedRows
         .filter((row) => row.date === date)
-        .map((row) => ({
-          menuName: row.item_name,
-          predictedQuantity: toNumber(row.forecast_mean),
-          p80DailyShare: toNumber(row.p80_daily_share),
-          p90DailyShare: toNumber(row.p90_daily_share),
-          weeklyP80Ceil: toNumber(row.weekly_p80_ceil),
-          weeklyP90Ceil: toNumber(row.weekly_p90_ceil),
-          isInactive: isInactive(row.is_inactive),
-          modelUsed: row.model_used,
-        })),
+        .map((row) => {
+          const predictedQuantity = toNumber(row.forecast_mean);
+          const p80DailyShare = toNumber(row.p80_daily_share);
+          const p90DailyShare = toNumber(row.p90_daily_share);
+
+          return {
+            menuId: slugifyMenuId(row.item_name),
+            menuName: row.item_name,
+            predictedQuantity,
+            lowerBound: Math.max(0, Math.round(predictedQuantity * 0.85)),
+            upperBound: Math.max(
+              Math.round(predictedQuantity),
+              Math.round(p80DailyShare),
+            ),
+            estimatedRevenue: 0,
+            p80DailyShare,
+            p90DailyShare,
+            weeklyP80Ceil: toNumber(row.weekly_p80_ceil),
+            weeklyP90Ceil: toNumber(row.weekly_p90_ceil),
+            isInactive: isInactiveRow(row.is_inactive),
+            modelUsed: row.model_used,
+          };
+        }),
     }));
 
-    const timestamp = new Date().toISOString();
+    return {
+      generatedAt: new Date().toISOString(),
+      modelUsed: selectedRows[0]?.model_used ?? 'Unknown',
+      periodDays: forecasts.length,
+      forecasts,
+      summary: computeForecastSummary(forecasts),
+    };
+  } catch (error) {
+    console.warn('[GET /api/forecasting] Demo dataset fallback unavailable:', error);
+    return null;
+  }
+}
 
-    return NextResponse.json({
-      success: true,
-      message: 'Data demo forecasting Data Science berhasil diambil.',
-      data: {
-        generatedAt: null,
-        modelUsed: selectedRows[0]?.model_used ?? 'Unknown',
-        periodDays: dates.length,
-        forecasts,
-      },
-      meta: {
-        timestamp,
-        isFallback: true,
-        fallbackReason: 'Menggunakan dataset demo Data Science lokal.',
-      },
+export async function GET(request: NextRequest) {
+  const auth = await requireRole(['owner']);
+
+  if (auth.error) {
+    return auth.error;
+  }
+
+  const rawDays = request.nextUrl.searchParams.get('days');
+  const validation = validateForecastingQuery({
+    days: rawDays ?? undefined,
+  });
+
+  if (!validation.success) {
+    const details = validation.error.issues.map((issue) => ({
+      field: issue.path.join('.') || undefined,
+      message: issue.message,
+    }));
+
+    return apiError(
+      'VALIDATION_ERROR',
+      'Parameter query forecasting tidak valid.',
+      422,
+      details,
+    );
+  }
+
+  const { days } = validation.data;
+
+  try {
+    const { data: latestRun, error: runError } = await auth.supabase
+      .from('forecast_runs')
+      .select('id, generated_at, model_used, horizon_days')
+      .order('generated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (runError) {
+      console.error('[GET /api/forecasting] Run query error:', runError);
+      return apiError(
+        'INTERNAL_ERROR',
+        'Gagal mengambil riwayat proses forecasting.',
+        500,
+      );
+    }
+
+    if (!latestRun) {
+      const demoFallback = await readDemoForecastingData(days);
+      if (demoFallback) {
+        return apiSuccess(
+          demoFallback,
+          'Data demo forecasting Data Science berhasil diambil.',
+          200,
+          {
+            isFallback: true,
+            fallbackReason:
+              'Proses forecasting belum pernah dijalankan; menggunakan dataset demo Data Science lokal.',
+          },
+        );
+      }
+
+      const emptyData: ForecastingData = {
+        generatedAt: new Date().toISOString(),
+        modelUsed: 'Belum tersedia',
+        periodDays: days,
+        forecasts: [],
+        summary: computeForecastSummary([]),
+      };
+
+      return apiSuccess(
+        emptyData,
+        'Data forecasting belum tersedia',
+        200,
+        {
+          isFallback: true,
+          fallbackReason: 'Proses forecasting belum pernah dijalankan.',
+        },
+      );
+    }
+
+    const { data: forecastRows, error: rowsError } = await auth.supabase
+      .from('menu_forecasts')
+      .select(
+        'id, menu_id, target_date, predicted_quantity, lower_bound, upper_bound, estimated_revenue, menus!inner(id, name)',
+      )
+      .eq('run_id', latestRun.id)
+      .order('target_date', { ascending: true });
+
+    if (rowsError) {
+      console.error('[GET /api/forecasting] Forecasts query error:', rowsError);
+      return apiError(
+        'INTERNAL_ERROR',
+        'Gagal mengambil detail prediksi permintaan menu.',
+        500,
+      );
+    }
+
+    const rows = (forecastRows ?? []) as unknown as MenuForecastRow[];
+
+    const weeklyUpperByMenu = new Map<string, number>();
+    const weeklyPredByMenu = new Map<string, number>();
+    for (const row of rows) {
+      weeklyUpperByMenu.set(
+        row.menu_id,
+        (weeklyUpperByMenu.get(row.menu_id) ?? 0) + (Number(row.upper_bound) || 0),
+      );
+      weeklyPredByMenu.set(
+        row.menu_id,
+        (weeklyPredByMenu.get(row.menu_id) ?? 0) + (Number(row.predicted_quantity) || 0),
+      );
+    }
+
+    const groupedByDate = new Map<string, CompatibleMenuForecast[]>();
+
+    for (const row of rows) {
+      const menu = Array.isArray(row.menus) ? row.menus[0] : row.menus;
+      if (!menu) continue;
+
+      const dateKey = row.target_date.slice(0, 10);
+      const predictedQuantity = Number(row.predicted_quantity) || 0;
+      const lowerBound = Number(row.lower_bound) || 0;
+      const upperBound = Number(row.upper_bound) || 0;
+      const weeklyUpper = weeklyUpperByMenu.get(row.menu_id) ?? upperBound;
+      const weeklyPred = weeklyPredByMenu.get(row.menu_id) ?? predictedQuantity;
+
+      const item: CompatibleMenuForecast = {
+        menuId: row.menu_id,
+        menuName: menu.name,
+        predictedQuantity,
+        lowerBound,
+        upperBound,
+        estimatedRevenue: Number(row.estimated_revenue) || 0,
+        p80DailyShare: predictedQuantity,
+        p90DailyShare: upperBound,
+        weeklyP80Ceil: Math.ceil(weeklyPred),
+        weeklyP90Ceil: Math.ceil(weeklyUpper),
+        isInactive: false,
+        modelUsed: latestRun.model_used,
+      };
+
+      const existing = groupedByDate.get(dateKey);
+      if (existing) {
+        existing.push(item);
+      } else {
+        groupedByDate.set(dateKey, [item]);
+      }
+    }
+
+    const forecasts: CompatibleDailyForecast[] = Array.from(groupedByDate.entries())
+      .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+      .slice(0, days)
+      .map(([date, items]) => ({
+        date,
+        items,
+      }));
+
+    if (forecasts.length === 0) {
+      const demoFallback = await readDemoForecastingData(days);
+      if (demoFallback) {
+        return apiSuccess(
+          demoFallback,
+          'Data demo forecasting Data Science berhasil diambil.',
+          200,
+          {
+            isFallback: true,
+            fallbackReason:
+              'Belum ada baris prediksi menu untuk proses forecasting terbaru; menggunakan dataset demo lokal.',
+          },
+        );
+      }
+
+      const emptyData: ForecastingData = {
+        generatedAt: latestRun.generated_at,
+        modelUsed: latestRun.model_used,
+        periodDays: days,
+        forecasts: [],
+        summary: computeForecastSummary([]),
+      };
+
+      return apiSuccess(
+        emptyData,
+        'Data detail forecasting belum tersedia',
+        200,
+        {
+          isFallback: true,
+          fallbackReason:
+            'Belum ada baris prediksi menu untuk proses forecasting terbaru.',
+        },
+      );
+    }
+
+    const responseData: ForecastingData = {
+      generatedAt: latestRun.generated_at,
+      modelUsed: latestRun.model_used,
+      periodDays: days,
+      forecasts,
+      summary: computeForecastSummary(forecasts),
+    };
+
+    return apiSuccess(responseData, 'Data forecasting berhasil diambil', 200, {
+      isFallback: false,
     });
   } catch (error) {
-    console.error('[API Forecasting]', error);
+    console.error('[GET /api/forecasting] Unexpected error:', error);
 
-    return NextResponse.json(
-      {
-        success: false,
-        message: 'Gagal membaca dataset forecasting.',
-        error: { code: 'INTERNAL_ERROR' },
-      },
-      { status: 500 },
+    return apiError(
+      'INTERNAL_ERROR',
+      'Terjadi kesalahan server saat mengambil data forecasting.',
+      500,
     );
   }
 }

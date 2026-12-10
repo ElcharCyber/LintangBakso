@@ -1,6 +1,7 @@
 
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import type { Database } from '@/lib/supabase/database.types';
 
 const PROTECTED_PAGE_PATTERN =
   /^\/(dashboard|forecasting|inventory|profile|sales|shopping|trends)(\/|$)/;
@@ -17,7 +18,7 @@ export async function proxy(request: NextRequest) {
     throw new Error('Konfigurasi Supabase belum lengkap.');
   }
 
-  const supabase = createServerClient(
+  const supabase = createServerClient<Database>(
     supabaseUrl,
     supabaseAnonKey,
     {
