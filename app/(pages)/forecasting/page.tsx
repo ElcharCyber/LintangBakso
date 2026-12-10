@@ -1,95 +1,79 @@
-﻿'use client';
+﻿
+'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
-import ForecastSummary from '@/components/forecasting/ForecastSummary';
-import ForecastChart from '@/components/forecasting/ForecastChart';
-import ForecastTable from '@/components/forecasting/ForecastTable';
 import DemoForecasting from '@/components/forecasting/DemoForecasting';
-
-import { getForecastingWithMeta } from '@/lib/services/forecasting.service';
-import { ApiRequestError } from '@/lib/api';
-import type { ApiResponseMeta } from '@/lib/api';
-import type { ForecastingData } from '@/lib/types';
 
 interface DemoForecastRow {
   date: string;
   item_name: string;
   model_used: string;
-  forecast_mean: string | number;
-  p80_daily_share: string | number;
-  p90_daily_share: string | number;
-  weekly_p80_ceil: string | number;
-  weekly_p90_ceil: string | number;
-  is_inactive: string | boolean;
+  forecast_mean: number;
+  p80_daily_share: number;
+  p90_daily_share: number;
+  weekly_p80_ceil: number;
+  weekly_p90_ceil: number;
+  is_inactive: boolean;
 }
 
-function toDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-function getNextSevenDays(): {
-  startDate: string;
-  endDate: string;
-} {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const start = new Date(today);
-  start.setDate(start.getDate() + 1);
-
-  const end = new Date(today);
-  end.setDate(end.getDate() + 7);
-
-  return {
-    startDate: toDateKey(start),
-    endDate: toDateKey(end),
+interface ForecastingApiResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    generatedAt: string | null;
+    modelUsed: string;
+    periodDays: number;
+    forecasts: {
+      date: string;
+      items: {
+        menuName: string;
+        predictedQuantity: number;
+        p80DailyShare: number;
+        p90DailyShare: number;
+        weeklyP80Ceil: number;
+        weeklyP90Ceil: number;
+        isInactive: boolean;
+        modelUsed: string;
+      }[];
+    }[];
   };
 }
 
-function formatGeneratedAt(date: string): string {
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return date;
-  }
-
-  return new Intl.DateTimeFormat('id-ID', {
-    dateStyle: 'long',
-    timeStyle: 'short',
-  }).format(parsedDate);
-}
-
 async function getDemoForecasting(): Promise<DemoForecastRow[]> {
-  const response = await fetch('/demo/forecast_7_days_v4.json', {
+  const response = await fetch('/api/forecasting?days=7', {
     method: 'GET',
     cache: 'no-store',
   });
 
-  if (!response.ok) {
-    throw new Error('Gagal mengambil data demo forecasting.');
+  const result = (await response.json()) as ForecastingApiResponse;
+
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(
+      result.message || 'Gagal mengambil data demo forecasting.',
+    );
   }
 
-  const result: unknown = await response.json();
-
-  if (!Array.isArray(result) || result.length === 0) {
-    throw new Error('Data demo forecasting kosong atau tidak valid.');
-  }
-
-  return result as DemoForecastRow[];
+  return result.data.forecasts.flatMap((day) =>
+    day.items.map((item) => ({
+      date: day.date,
+      item_name: item.menuName,
+      model_used: item.modelUsed,
+      forecast_mean: item.predictedQuantity,
+      p80_daily_share: item.p80DailyShare,
+      p90_daily_share: item.p90DailyShare,
+      weekly_p80_ceil: item.weeklyP80Ceil,
+      weekly_p90_ceil: item.weeklyP90Ceil,
+      is_inactive: item.isInactive,
+    })),
+  );
 }
 
 export default function ForecastingPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [data, setData] = useState<ForecastingData | null>(null);
   const [demoData, setDemoData] = useState<DemoForecastRow[] | null>(null);
-  const [meta, setMeta] = useState<ApiResponseMeta | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -98,50 +82,14 @@ export default function ForecastingPage() {
     setError('');
 
     try {
-      const result = await getForecastingWithMeta(7);
-      const { startDate, endDate } = getNextSevenDays();
+      const result = await getDemoForecasting();
 
-      const upcomingForecasts = result.data.forecasts
-        .filter((day) => {
-          const date = day.date.slice(0, 10);
-          return date >= startDate && date <= endDate;
-        })
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-      if (upcomingForecasts.length === 0) {
-        setError(
-          'Belum ada data prediksi untuk tujuh hari mendatang. Silakan coba lagi setelah proses forecasting dijalankan.',
-        );
-        return;
+      if (result.length === 0) {
+        throw new Error('Dataset forecasting belum memiliki data.');
       }
 
-      setDemoData(null);
-      setMeta(result.meta);
-
-      setData({
-        ...result.data,
-        forecasts: upcomingForecasts,
-      });
+      setDemoData(result);
     } catch (err) {
-      if (err instanceof ApiRequestError && err.status === 501) {
-        try {
-          const fallbackData = await getDemoForecasting();
-
-          setData(null);
-          setMeta(undefined);
-          setDemoData(fallbackData);
-          setError('');
-        } catch (fallbackError) {
-          setError(
-            fallbackError instanceof Error
-              ? fallbackError.message
-              : 'Data demo forecasting gagal dimuat.',
-          );
-        }
-
-        return;
-      }
-
       setError(
         err instanceof Error
           ? err.message
@@ -160,8 +108,6 @@ export default function ForecastingPage() {
     return () => clearTimeout(timer);
   }, [fetchForecast]);
 
-  const lastUpdated = meta?.timestamp || data?.generatedAt;
-
   return (
     <div className="owner-dashboard">
       <Sidebar
@@ -171,33 +117,21 @@ export default function ForecastingPage() {
 
       <main className="owner-dashboard-main">
         <Header
-          title={demoData ? "Proyeksi Demand — Data Demo" : "Proyeksi Demand"}
-          description={
-            demoData
-              ? "Visualisasi hasil riset Data Science untuk periode 25 September–1 Oktober 2026."
-              : "Prediksi permintaan menu untuk tujuh hari mendatang"
-          }
+          title="Proyeksi Demand — Data Demo"
+          description="Visualisasi hasil riset Data Science untuk periode 25 September–1 Oktober 2026."
           onMenuClick={() => setSidebarOpen((previous) => !previous)}
         />
 
         <div className="owner-dashboard-content forecast-page-content">
-          {loading && !data && !demoData ? (
+          {loading && !demoData ? (
             <section className="forecast-state-card">
               <div className="forecast-loading-spinner" />
-              <p>Sedang mengambil data forecasting...</p>
+              <p>Sedang mengambil data forecasting Data Science...</p>
             </section>
-          ) : !data && !demoData ? (
-            <section
-              className={`forecast-state-card ${error ? 'forecast-error' : ''}`}
-            >
-              <h2>
-                {error
-                  ? 'Data forecasting belum tersedia'
-                  : 'Belum ada data forecasting'}
-              </h2>
-
-              {error && <p>{error}</p>}
-
+          ) : error && !demoData ? (
+            <section className="forecast-state-card forecast-error">
+              <h2>Data forecasting belum tersedia</h2>
+              <p>{error}</p>
               <button
                 type="button"
                 onClick={() => void fetchForecast()}
@@ -209,69 +143,22 @@ export default function ForecastingPage() {
             </section>
           ) : demoData ? (
             <>
+              {error && (
+                <section className="forecast-state-card forecast-error">
+                  <h2>Gagal memperbarui data</h2>
+                  <p>{error}</p>
+                  <p>Data sebelumnya tetap ditampilkan.</p>
+                </section>
+              )}
+
               {loading && (
-                <p>Sedang memeriksa ketersediaan data produksi...</p>
+                <p>Sedang memperbarui data forecasting...</p>
               )}
 
               <DemoForecasting
                 data={demoData}
                 onRefresh={() => void fetchForecast()}
               />
-            </>
-          ) : data ? (
-            <>
-              {error && (
-                <section className="forecast-state-card forecast-error">
-                  <h2>Gagal memperbarui data</h2>
-                  <p>{error}</p>
-                  <p>Data forecasting sebelumnya tetap ditampilkan.</p>
-                </section>
-              )}
-
-              {meta?.isFallback && (
-                <section className="forecast-state-card">
-                  <strong>Data fallback sedang digunakan</strong>
-                  <p>
-                    {meta.fallbackReason ||
-                      'Data yang ditampilkan berasal dari sumber fallback.'}
-                  </p>
-                </section>
-              )}
-
-              <div className="forecast-live-meta">
-                <div>
-                  <span className="forecast-meta-label">Model</span>
-                  <strong>{data.modelUsed}</strong>
-                </div>
-
-                <div>
-                  <span className="forecast-meta-label">
-                    Terakhir diperbarui
-                  </span>
-                  <strong>
-                    {lastUpdated
-                      ? formatGeneratedAt(lastUpdated)
-                      : 'Informasi waktu belum tersedia'}
-                  </strong>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void fetchForecast()}
-                  disabled={loading}
-                  className="forecast-secondary-button"
-                >
-                  {loading ? 'Memperbarui...' : 'Muat Ulang'}
-                </button>
-              </div>
-
-              {loading && (
-                <p>Sedang memperbarui data forecasting...</p>
-              )}
-
-              <ForecastSummary data={data} />
-              <ForecastChart data={data.forecasts} />
-              <ForecastTable data={data.forecasts} />
             </>
           ) : null}
         </div>
