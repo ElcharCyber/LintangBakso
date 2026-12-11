@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   XCircle,
 } from 'lucide-react';
+import Link from 'next/link';
 
 import type { SalesUploadResult } from '@/lib/types';
 
@@ -22,7 +23,7 @@ export default function SalesHistory({
     return (
       <div className="sales-history-empty">
         <Clock3 size={30} />
-        <p>Belum ada unggahan pada sesi ini.</p>
+        <p>Belum ada riwayat unggahan penjualan.</p>
       </div>
     );
   }
@@ -45,8 +46,9 @@ export default function SalesHistory({
               : CheckCircle2;
 
         return (
-          <article
+          <Link
             key={item.batchId}
+            href={`/sales/history/${item.batchId}`}
             className="sales-history-item"
           >
             <div className="sales-history-file-icon">
@@ -71,7 +73,7 @@ export default function SalesHistory({
               <StatusIcon size={17} />
               {status}
             </div>
-          </article>
+          </Link>
         );
       })}
     </div>

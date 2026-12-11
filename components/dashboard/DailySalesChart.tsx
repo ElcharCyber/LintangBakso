@@ -1,9 +1,10 @@
-﻿'use client';
+﻿
+'use client';
 
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -11,15 +12,33 @@ import {
 } from 'recharts';
 
 import type { SalesData } from '@/lib/types';
+import type { DashboardPeriod } from '@/components/dashboard/DashboardFilters';
 
 interface DailySalesChartProps {
   data: SalesData | null;
   loading: boolean;
+  period: DashboardPeriod;
+}
+
+function getPeriodTitle(period: DashboardPeriod): string {
+  const titles: Record<DashboardPeriod, string> = {
+    all: 'Penjualan Semua Periode',
+    '7days': 'Penjualan 7 Hari Terakhir',
+    '30days': 'Penjualan 30 Hari Terakhir',
+    'previous-month': 'Penjualan 2 Bulan Sebelumnya',
+    q1: 'Penjualan Kuartal 1',
+    q2: 'Penjualan Kuartal 2',
+    q3: 'Penjualan Kuartal 3',
+    custom: 'Penjualan Rentang Kustom',
+  };
+
+  return titles[period];
 }
 
 export default function DailySalesChart({
   data,
   loading,
+  period,
 }: DailySalesChartProps) {
   const dailyRevenue = Object.values(
     (data?.sales ?? []).reduce<
@@ -54,7 +73,7 @@ export default function DailySalesChart({
       <div className="daily-sales-header">
         <div>
           <h2 className="dashboard-card-title daily-sales-title">
-            Grafik Penjualan Harian
+            {getPeriodTitle(period)}
           </h2>
 
           <p className="dashboard-description daily-sales-description">
@@ -63,14 +82,18 @@ export default function DailySalesChart({
         </div>
 
         <span className="dashboard-badge">
-          {loading ? 'Memuat Data' : hasData ? 'Data Aktual' : 'Belum Ada Data'}
+          {loading
+            ? 'Memuat Data'
+            : hasData
+              ? 'Data Aktual'
+              : 'Belum Ada Data'}
         </span>
       </div>
 
       <div className="daily-sales-plot">
         {hasData ? (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart
+            <BarChart
               data={chartData}
               margin={{ top: 10, right: 20, left: 15, bottom: 10 }}
             >
@@ -101,19 +124,18 @@ export default function DailySalesChart({
                   `Rp ${Number(value).toLocaleString('id-ID')}`,
                   'Pendapatan',
                 ]}
+                labelFormatter={(label) => `Tanggal: ${label}`}
                 contentStyle={{ fontSize: 14 }}
               />
 
-              <Line
-                type="monotone"
+              <Bar
                 dataKey="revenue"
                 name="Pendapatan"
-                stroke="#0A6C44"
-                strokeWidth={3}
-                dot={{ r: 4 }}
-                activeDot={{ r: 6 }}
+                fill="#087b4b"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={48}
               />
-            </LineChart>
+            </BarChart>
           </ResponsiveContainer>
         ) : (
           <div className="daily-sales-empty">

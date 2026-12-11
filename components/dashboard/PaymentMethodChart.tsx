@@ -1,6 +1,15 @@
 ﻿'use client';
 
 export default function PaymentMethodChart() {
+  const methods = [
+    'Cash',
+    'GoPay',
+    'BCA',
+    'GoFood',
+    'GrabFood',
+    'Split (GoPay + Cash)',
+  ];
+
   return (
     <section className="dashboard-card">
       <div className="category-chart-header">
@@ -39,15 +48,12 @@ export default function PaymentMethodChart() {
       </div>
 
       <div className="category-chart-legend">
-        <div className="category-chart-legend-row">
-          <span className="dashboard-chart-label">
-            Metode pembayaran
-          </span>
-
-          <span className="payment-chart-legend-value">
-            Belum tersedia
-          </span>
-        </div>
+        {methods.map((method) => (
+          <div key={method} className="category-chart-legend-row">
+            <span className="dashboard-chart-label">{method}</span>
+            <span className="payment-chart-legend-value">—</span>
+          </div>
+        ))}
       </div>
     </section>
   );

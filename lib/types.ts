@@ -84,6 +84,32 @@ export interface SalesUploadResult {
   uploadedBy: string;
 }
 
+export interface SalesUploadDetailRow {
+  id: string;
+  batchId: string;
+  menuId: string;
+  menuName: string;
+  category: MenuCategory;
+  saleDate: string;
+  quantity: number;
+  revenue: number;
+  status: 'sale' | 'refund';
+  refundReason: string | null;
+}
+
+export interface SalesUploadDetail {
+  batch: SalesUploadResult;
+  rows: SalesUploadDetailRow[];
+}
+
+export interface SalesUploadRowUpdate {
+  saleDate: string;
+  quantity: number;
+  revenue: number;
+  status: 'sale' | 'refund';
+  refundReason?: string | null;
+}
+
 /* =========================================================
    4. MENU
 ========================================================= */

@@ -22,8 +22,10 @@ export default function MenuPreparationTable({
 }: MenuPreparationTableProps) {
   const preparationItems = data?.forecasts[0]?.items ?? [];
 
-  const preparationDate = data?.forecasts[0]?.date;
+  const visibleItems = preparationItems.slice(0, 15);
+  const remainingItems = Math.max(0, preparationItems.length - 15);
 
+  const preparationDate = data?.forecasts[0]?.date;
   const hasData = preparationItems.length > 0;
 
   const formattedDate = preparationDate
@@ -59,10 +61,11 @@ export default function MenuPreparationTable({
 
           <div>
             <h2 className="menu-preparation-title">
-              Menu yang Perlu Disiapkan
+              Proyeksi Hari Ini
             </h2>
+
             <p className="menu-preparation-description">
-              Daftar menu berdasarkan proyeksi kebutuhan
+              Kebutuhan menu berdasarkan proyeksi
               {formattedDate ? ` — ${formattedDate}` : ''}
             </p>
           </div>
@@ -107,7 +110,7 @@ export default function MenuPreparationTable({
 
           <tbody>
             {hasData ? (
-              preparationItems.map((item) => (
+              visibleItems.map((item) => (
                 <tr key={item.menuId}>
                   <td>
                     <div className="menu-preparation-name">
@@ -154,6 +157,13 @@ export default function MenuPreparationTable({
         </table>
       </div>
 
+      {remainingItems > 0 && (
+        <p className="menu-preparation-description">
+          Menampilkan 15 dari {preparationItems.length} menu.
+          Masih ada {remainingItems} menu lainnya.
+        </p>
+      )}
+
       <div className="menu-preparation-footer">
         <div>
           <h3 className="menu-preparation-footer-title">
@@ -169,7 +179,7 @@ export default function MenuPreparationTable({
           href="/forecasting"
           className="menu-preparation-button"
         >
-          Lihat Proyeksi <ArrowRight size={15} />
+          Lihat Selengkapnya <ArrowRight size={15} />
         </Link>
       </div>
     </section>

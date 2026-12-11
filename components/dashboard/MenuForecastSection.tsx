@@ -2,8 +2,10 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowRight,
   CalendarDays,
   ChartNoAxesCombined,
   RefreshCw,
@@ -191,59 +193,56 @@ export default function MenuForecastSection({
 
       {hasData && (
         <>
-          <div className="menu-forecast-grid">
-            {menuItems.map((item) => (
-              <article
-                key={item.menuId}
-                className="menu-forecast-item"
-              >
-                <div className="menu-forecast-item-icon">
-                  <TrendingUp size={18} />
-                </div>
+          <div className="menu-forecast-table-scroll">
+            <table className="menu-forecast-table">
+              <thead>
+                <tr>
+                  <th>Nama Menu</th>
+                  <th>Prediksi Permintaan</th>
+                  <th>Rentang Prediksi</th>
+                  <th>Estimasi Pendapatan</th>
+                </tr>
+              </thead>
 
-                <h3 className="menu-forecast-item-title">
-                  {item.menuName}
-                </h3>
-
-                <p className="menu-forecast-item-description">
-                  Prediksi selama periode forecasting
-                </p>
-
-                <div className="menu-forecast-item-result">
-                  <p className="menu-forecast-result-label">
-                    Prediksi permintaan
-                  </p>
-
-                  <p className="menu-forecast-result-value">
-                    {formatNumber(item.predictedQuantity)} porsi
-                  </p>
-
-                  <p className="menu-forecast-result-label">
-                    Rentang prediksi
-                  </p>
-
-                  <p className="menu-forecast-result-value">
-                    {formatNumber(item.lowerBound)} –{' '}
-                    {formatNumber(item.upperBound)} porsi
-                  </p>
-
-                  <p className="menu-forecast-result-label">
-                    Estimasi pendapatan
-                  </p>
-
-                  <p className="menu-forecast-result-value">
-                    {formatCurrency(item.estimatedRevenue)}
-                  </p>
-                </div>
-              </article>
-            ))}
+              <tbody>
+                {menuItems.map((item) => (
+                  <tr key={item.menuId}>
+                    <td>
+                      <div className="menu-forecast-table-menu">
+                        <TrendingUp size={16} />
+                        <span>{item.menuName}</span>
+                      </div>
+                    </td>
+                    <td>
+                      {formatNumber(item.predictedQuantity)} porsi
+                    </td>
+                    <td>
+                      {formatNumber(item.lowerBound)} –{' '}
+                      {formatNumber(item.upperBound)} porsi
+                    </td>
+                    <td>
+                      {formatCurrency(item.estimatedRevenue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
-          <p className="menu-forecast-note">
-            {isFallback
-              ? 'Proyeksi menggunakan model fallback sesuai informasi dari API.'
-              : `Menampilkan proyeksi ${menuItems.length} menu berdasarkan data API.`}
-          </p>
+          <div className="menu-forecast-footer">
+            <p className="menu-forecast-note">
+              {isFallback
+                ? 'Proyeksi menggunakan model fallback sesuai informasi dari API.'
+                : `Menampilkan proyeksi ${menuItems.length} menu berdasarkan data API.`}
+            </p>
+
+            <Link
+              href="/forecasting"
+              className="menu-forecast-detail-button"
+            >
+              Lihat Detail Proyeksi <ArrowRight size={15} />
+            </Link>
+          </div>
         </>
       )}
     </section>

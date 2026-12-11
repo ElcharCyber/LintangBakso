@@ -4,11 +4,15 @@ import type { ApiRequestResult } from '@/lib/api';
 import type {
   MenuCategory,
   SalesData,
+  SalesUploadDetail,
+  SalesUploadDetailRow,
   SalesUploadResult,
+  SalesUploadRowUpdate,
 } from '@/lib/types';
 
 const SALES_ENDPOINT = '/api/sales';
 const SALES_UPLOAD_ENDPOINT = '/api/sales/upload';
+const SALES_BATCHES_ENDPOINT = '/api/sales/batches';
 
 export interface SalesQueryParams {
   startDate?: string;
@@ -96,4 +100,42 @@ export async function uploadSalesFile(
     method: 'POST',
     body: formData,
   });
+}
+
+export async function getSalesUploadHistory(): Promise<
+  SalesUploadResult[]
+> {
+  return apiRequest<SalesUploadResult[]>(SALES_BATCHES_ENDPOINT, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+export async function getSalesUploadDetail(
+  batchId: string,
+): Promise<SalesUploadDetail> {
+  return apiRequest<SalesUploadDetail>(
+    `${SALES_BATCHES_ENDPOINT}/${encodeURIComponent(batchId)}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
+}
+
+export async function updateSalesUploadRow(
+  batchId: string,
+  rowId: string,
+  payload: SalesUploadRowUpdate,
+): Promise<SalesUploadDetailRow> {
+  return apiRequest<SalesUploadDetailRow>(
+    `${SALES_BATCHES_ENDPOINT}/${encodeURIComponent(batchId)}/${encodeURIComponent(rowId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
 }

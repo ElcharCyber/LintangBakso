@@ -20,6 +20,84 @@ type SalesUploadProps = {
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
+function detectDelimiter(text: string): ',' | ';' {
+  const firstLine =
+    text.split(/\r?\n/).find((line) => line.trim()) ?? '';
+  const commaCount = (firstLine.match(/,/g) ?? []).length;
+  const semicolonCount = (firstLine.match(/;/g) ?? []).length;
+
+  return semicolonCount > commaCount ? ';' : ',';
+}
+
+function parseCsvRows(text: string): string[][] {
+  const delimiter = detectDelimiter(text);
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+      } else {
+        field += character;
+      }
+      continue;
+    }
+
+    if (character === '"') {
+      quoted = true;
+    } else if (character === delimiter) {
+      row.push(field.trim());
+      field = '';
+    } else if (character === '\n' || character === '\r') {
+      row.push(field.trim());
+
+      if (row.some((cell) => cell.length > 0)) {
+        rows.push(row);
+      }
+
+      row = [];
+      field = '';
+
+      if (character === '\r' && text[index + 1] === '\n') {
+        index += 1;
+      }
+    } else {
+      field += character;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+
+    if (row.some((cell) => cell.length > 0)) {
+      rows.push(row);
+    }
+  }
+
+  return rows;
+}
+
+function serializeCsv(rows: string[][], delimiter: ',' | ';') {
+  return rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          const escaped = cell.replace(/"/g, '""');
+          return `"${escaped}"`;
+        })
+        .join(delimiter),
+    )
+    .join('\n');
+}
+
 export default function SalesUpload({
   onSuccess,
 }: SalesUploadProps) {
@@ -31,8 +109,11 @@ export default function SalesUpload({
   const [details, setDetails] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [csvRows, setCsvRows] = useState<string[][]>([]);
+  const [csvDelimiter, setCsvDelimiter] =
+    useState<',' | ';'>(',');
 
-  function validateFile(selectedFile: File): boolean {
+  async function validateFile(selectedFile: File): Promise<boolean> {
     setError('');
     setDetails([]);
 
@@ -59,6 +140,22 @@ export default function SalesUpload({
     }
 
     setFile(selectedFile);
+
+    try {
+      if (/\.csv$/i.test(selectedFile.name)) {
+        const text = await selectedFile.text();
+        setCsvDelimiter(detectDelimiter(text));
+        setCsvRows(parseCsvRows(text));
+      } else {
+        setCsvRows([]);
+      }
+    } catch {
+      setCsvRows([]);
+      setError('File CSV tidak dapat dibaca.');
+      setFile(null);
+      return false;
+    }
+
     return true;
   }
 
@@ -68,7 +165,7 @@ export default function SalesUpload({
     const selectedFile = event.target.files?.[0];
 
     if (selectedFile) {
-      validateFile(selectedFile);
+      void validateFile(selectedFile);
     }
 
     event.target.value = '';
@@ -81,7 +178,7 @@ export default function SalesUpload({
     const selectedFile = event.dataTransfer.files?.[0];
 
     if (selectedFile) {
-      validateFile(selectedFile);
+      void validateFile(selectedFile);
     }
   }
 
@@ -101,12 +198,24 @@ export default function SalesUpload({
     setDetails([]);
 
     try {
-      const result = await uploadSalesFile(file, reportDate);
+      const uploadFile =
+        csvRows.length > 0
+          ? new File(
+              [serializeCsv(csvRows, csvDelimiter)],
+              file.name,
+              { type: file.type || 'text/csv' },
+            )
+          : file;
+      const result = await uploadSalesFile(
+        uploadFile,
+        reportDate,
+      );
 
       onSuccess(result);
 
       setFile(null);
       setReportDate('');
+      setCsvRows([]);
     } catch (err) {
       if (err instanceof ApiRequestError) {
         setError(err.message);
@@ -187,8 +296,68 @@ export default function SalesUpload({
       {file && (
         <SalesPreview
           file={file}
-          onRemove={() => setFile(null)}
+          onRemove={() => {
+            setFile(null);
+            setCsvRows([]);
+          }}
         />
+      )}
+
+      {csvRows.length > 1 && (
+        <div className="sales-csv-preview">
+          <div className="sales-csv-preview-heading">
+            <h4>Preview & Koreksi CSV</h4>
+            <p>
+              Edit nilai pada baris yang ada. Baris tidak dapat
+              ditambahkan atau dihapus.
+            </p>
+          </div>
+
+          <div className="sales-csv-preview-scroll">
+            <table className="sales-csv-preview-table">
+              <thead>
+                <tr>
+                  {csvRows[0].map((header, columnIndex) => (
+                    <th key={`${header}-${columnIndex}`}>
+                      {header || `Kolom ${columnIndex + 1}`}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {csvRows.slice(1).map((row, rowIndex) => (
+                  <tr key={rowIndex}>
+                    {row.map((cell, columnIndex) => (
+                      <td key={columnIndex}>
+                        <input
+                          aria-label={`Baris ${rowIndex + 1}, kolom ${columnIndex + 1}`}
+                          value={cell}
+                          onChange={(event) => {
+                            const value = event.target.value;
+
+                            setCsvRows((previous) =>
+                              previous.map((currentRow, currentIndex) =>
+                                currentIndex === rowIndex + 1
+                                  ? currentRow.map(
+                                      (currentCell, currentColumn) =>
+                                        currentColumn === columnIndex
+                                          ? value
+                                          : currentCell,
+                                    )
+                                  : currentRow,
+                              ),
+                            );
+                          }}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       <div className="sales-date-field">
