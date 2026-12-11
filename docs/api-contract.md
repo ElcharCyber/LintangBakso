@@ -211,7 +211,8 @@ Response:
             "menuName": "Bakso Urat Istimewa",
             "category": "bakso",
             "quantity": 65,
-            "revenue": 1300000
+            "revenue": 1300000,
+            "refundQuantity": 0
           }
         ]
       }
@@ -221,6 +222,8 @@ Catatan:
 - Nama menu dan kategori diperoleh melalui JOIN tabel `menus`.
 - Pendapatan menggunakan kolom `revenue`.
 - Jumlah porsi menggunakan kolom `quantity`.
+- `refundQuantity` berisi jumlah porsi refund; untuk baris penjualan biasa nilainya `0`.
+- Baris refund tetap memiliki `quantity` bernilai `0`, `revenue` bernilai negatif, dan `refundQuantity` berisi jumlah porsi refund.
 - Informasi kanal penjualan tidak disediakan karena tidak tersedia pada ERD.
 - Harga per porsi tidak disimpan sebagai field tersendiri pada tabel `daily_sales`.
 

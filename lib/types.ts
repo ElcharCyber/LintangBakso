@@ -61,6 +61,7 @@ export interface SaleItem {
   category: MenuCategory;
   quantity: number;
   revenue: number;
+  refundQuantity: number;
 }
 
 export interface SalesSummary {

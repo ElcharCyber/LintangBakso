@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
 import DemoForecasting from '@/components/forecasting/DemoForecasting';
+import { getSales } from '@/lib/services/sales.service';
+import type { SalesData } from '@/lib/types';
 
 interface DemoForecastRow {
   date: string;
@@ -42,6 +44,24 @@ interface ForecastingApiResponse {
   };
 }
 
+function getLastThirtyDaysRange() {
+  const end = new Date();
+  const start = new Date(end);
+  start.setDate(start.getDate() - 29);
+
+  const formatDateKey = (date: Date) =>
+    [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+
+  return {
+    startDate: formatDateKey(start),
+    endDate: formatDateKey(end),
+  };
+}
+
 async function getDemoForecasting(): Promise<DemoForecastRow[]> {
   const response = await fetch('/api/forecasting?days=7', {
     method: 'GET',
@@ -74,14 +94,33 @@ async function getDemoForecasting(): Promise<DemoForecastRow[]> {
 export default function ForecastingPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [demoData, setDemoData] = useState<DemoForecastRow[] | null>(null);
+  const [salesData, setSalesData] = useState<SalesData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [salesError, setSalesError] = useState('');
 
   const fetchForecast = useCallback(async () => {
     setLoading(true);
     setError('');
+    setSalesError('');
 
     try {
+      const salesRange = getLastThirtyDaysRange();
+      const salesPromise = getSales(salesRange)
+        .then((result) => {
+          setSalesData(result);
+          return result;
+        })
+        .catch((salesFetchError: unknown) => {
+          setSalesData(null);
+          setSalesError(
+            salesFetchError instanceof Error
+              ? salesFetchError.message
+              : 'Gagal mengambil data penjualan aktual.',
+          );
+          return null;
+        });
+
       const result = await getDemoForecasting();
 
       if (result.length === 0) {
@@ -89,6 +128,7 @@ export default function ForecastingPage() {
       }
 
       setDemoData(result);
+      await salesPromise;
     } catch (err) {
       setError(
         err instanceof Error
@@ -117,8 +157,8 @@ export default function ForecastingPage() {
 
       <main className="owner-dashboard-main">
         <Header
-          title="Proyeksi Demand — Data Demo"
-          description="Visualisasi hasil riset Data Science untuk periode 25 September–1 Oktober 2026."
+          title="Proyeksi Permintaan"
+          description="Visualisasi permintaan, omzet, dan estimasi food waste berdasarkan data aktual serta hasil proyeksi."
           onMenuClick={() => setSidebarOpen((previous) => !previous)}
         />
 
@@ -157,6 +197,8 @@ export default function ForecastingPage() {
 
               <DemoForecasting
                 data={demoData}
+                salesData={salesData}
+                salesError={salesError}
                 onRefresh={() => void fetchForecast()}
               />
             </>

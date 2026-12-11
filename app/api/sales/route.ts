@@ -116,6 +116,7 @@ export async function GET(request: NextRequest) {
         category: menu.category,
         quantity: isRefund ? 0 : quantity,
         revenue: isRefund ? -revenue : revenue,
+        refundQuantity: isRefund ? quantity : 0,
       });
     }
 

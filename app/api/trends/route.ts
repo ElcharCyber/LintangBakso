@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import {
   buildEmptyTrendsFallback,
   fetchMarketTrendsFromAIService,
+  generateExecutiveSummaryWithGemini,
   generateMarketTrendsWithGemini,
   getJakartaDateString,
   persistMarketTrends,
@@ -11,6 +12,56 @@ import { apiError, apiSuccess, requireRole } from '@/lib/api-helpers';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { MarketTrendsData } from '@/lib/types';
 import { validateTrendsQuery } from '@/lib/validations/trends.schema';
+
+function getTrendWriter(
+  authSupabase: Awaited<ReturnType<typeof requireRole>>['supabase'],
+) {
+  if (!authSupabase) return null;
+
+  try {
+    return createAdminClient();
+  } catch (error) {
+    console.warn(
+      '[GET /api/trends] Admin client unavailable; using authenticated client:',
+      error instanceof Error ? error.message : error,
+    );
+    return authSupabase;
+  }
+}
+
+async function ensureExecutiveSummary(
+  data: MarketTrendsData,
+  targetDate: string,
+): Promise<MarketTrendsData> {
+  const hasSummary =
+    data.executiveSummary.content.trim().length > 0 ||
+    data.executiveSummary.actionItems.length > 0;
+
+  if (hasSummary) return data;
+
+  const generatedSummary = await generateExecutiveSummaryWithGemini({
+    targetDate,
+    totalPredictedPortions: 0,
+    totalEstimatedRevenue: 0,
+    topPredictedMenu: '',
+    peakDemandDay: '',
+    commodities: data.commodities,
+    foodTrends: data.foodTrends,
+  });
+
+  if (!generatedSummary.ok) {
+    console.warn(
+      '[GET /api/trends] Executive summary generation failed:',
+      generatedSummary.reason,
+    );
+    return data;
+  }
+
+  return {
+    ...data,
+    executiveSummary: generatedSummary.summary,
+  };
+}
 
 async function persistTrendsAndSummary(
   supabase: ReturnType<typeof createAdminClient> | Awaited<ReturnType<typeof requireRole>>['supabase'],
@@ -80,17 +131,21 @@ export async function GET(request: NextRequest) {
 
   try {
     const cachedResponse = await readCachedTrendsAndSummary(auth.supabase);
+    const cached = cachedResponse.ok
+      ? cachedResponse.result
+      : {
+        data: buildEmptyTrendsFallback(),
+        hasAnyData: false,
+        isStale: true,
+        latestCreatedAt: null,
+      };
 
     if (!cachedResponse.ok) {
-      console.error('[GET /api/trends] Cache read error:', cachedResponse.error);
-      return apiError(
-        'INTERNAL_ERROR',
-        'Gagal membaca data market trends dari database.',
-        500,
+      console.warn(
+        '[GET /api/trends] Cache read failed; continuing with AI refresh:',
+        cachedResponse.error,
       );
     }
-
-    const cached = cachedResponse.result;
     const shouldRefresh = refresh || cached.isStale || !cached.hasAnyData;
 
     if (!shouldRefresh) {
@@ -103,17 +158,27 @@ export async function GET(request: NextRequest) {
     }
 
     const todayJakarta = getJakartaDateString(0);
-    const writer = process.env.SUPABASE_SERVICE_ROLE_KEY
-      ? createAdminClient()
-      : auth.supabase;
+    const writer = getTrendWriter(auth.supabase);
 
     // 1. Jika Python AI Service (AI_BASE_URL / NEXT_PUBLIC_AI_API_URL) tersedia, coba ambil dari sana terlebih dahulu.
     const aiServiceResult = await fetchMarketTrendsFromAIService();
-    if (aiServiceResult.ok) {
-      await persistTrendsAndSummary(writer, aiServiceResult.data, todayJakarta);
+    const aiServiceHasData =
+      aiServiceResult.ok &&
+      (aiServiceResult.data.commodities.length > 0 ||
+        aiServiceResult.data.foodTrends.length > 0 ||
+        aiServiceResult.data.executiveSummary.content.trim().length > 0 ||
+        aiServiceResult.data.executiveSummary.actionItems.length > 0);
+
+    if (aiServiceHasData) {
+      const integratedData = await ensureExecutiveSummary(
+        aiServiceResult.data,
+        todayJakarta,
+      );
+
+      await persistTrendsAndSummary(writer, integratedData, todayJakarta);
 
       return apiSuccess(
-        aiServiceResult.data,
+        integratedData,
         'Data Radar Tren berhasil diambil.',
         200,
         {
@@ -125,7 +190,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // 2. Gunakan Gemini REST API (GEMINI_API_KEY) jika AI Service eksternal tidak dikonfigurasi atau gagal.
+    // 2. Gunakan Gemini REST API jika AI Service tidak dikonfigurasi,
+    // gagal, atau cache-nya kosong.
     const geminiResult = await generateMarketTrendsWithGemini(todayJakarta);
 
     if (!geminiResult.ok) {
@@ -134,7 +200,11 @@ export async function GET(request: NextRequest) {
         : buildEmptyTrendsFallback();
 
       const fallbackReasons = [
-        aiServiceResult.configured ? aiServiceResult.reason : null,
+        aiServiceResult.ok
+          ? 'Cache AI Service tidak memiliki data tren.'
+          : aiServiceResult.configured
+            ? aiServiceResult.reason
+            : null,
         geminiResult.reason,
       ]
         .filter(Boolean)
@@ -151,11 +221,14 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const freshData: MarketTrendsData = {
+    const freshData = await ensureExecutiveSummary(
+      {
       commodities: geminiResult.commodities,
       foodTrends: geminiResult.foodTrends,
       executiveSummary: geminiResult.executiveSummary,
-    };
+      },
+      todayJakarta,
+    );
 
     await persistTrendsAndSummary(writer, freshData, todayJakarta);
 

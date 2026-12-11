@@ -8,9 +8,9 @@ import type {
   MarketTrendsData,
 } from '@/lib/types';
 
-const GEMINI_MODEL = 'gemini-2.0-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash';
 const GEMINI_TIMEOUT_MS = 15_000;
-const AI_SERVICE_TIMEOUT_MS = 20_000;
+const AI_SERVICE_TIMEOUT_MS = 120_000;
 
 type AnySupabaseClient = SupabaseClient<Database>;
 type JsonObject = Record<string, unknown>;
@@ -95,8 +95,22 @@ export type ExternalAIServiceTrendsResult =
 /**
  * Mengambil cache market trends dari Python FastAPI AI Service jika URL dikonfigurasi.
  */
-export async function fetchMarketTrendsFromAIService(): Promise<ExternalAIServiceTrendsResult> {
+
+export async function fetchMarketTrendsFromAIService(): Promise<
+  | {
+      ok: true;
+      data: MarketTrendsData;
+      isFallback: boolean;
+      fallbackReason?: string;
+    }
+  | {
+      ok: false;
+      configured: boolean;
+      reason: string;
+    }
+> {
   const { baseUrl, apiKey } = getAIServiceConfig();
+
   if (!baseUrl) {
     return {
       ok: false,
@@ -105,70 +119,113 @@ export async function fetchMarketTrendsFromAIService(): Promise<ExternalAIServic
     };
   }
 
+  const headers: HeadersInit = {
+    'Content-Type': 'application/json',
+    ...(apiKey ? { 'X-API-Key': apiKey } : {}),
+  };
+
   try {
-    const response = await fetch(`${baseUrl}/api/v1/ai/market-trends/cache`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: apiKey ? { 'X-API-Key': apiKey } : undefined,
-      signal: AbortSignal.timeout(AI_SERVICE_TIMEOUT_MS),
-    });
+    const wilayah = 'Jawa Timur';
+    const query = `?wilayah=${encodeURIComponent(wilayah)}`;
 
-    const result = (await response.json().catch(() => null)) as
-      | JsonObject
-      | null;
+    const [priceResult, trendResult] = await Promise.allSettled([
+      fetch(`${baseUrl}/api/v1/ai/commodity-prices${query}`, {
+        method: 'POST',
+        headers,
+        body: '{}',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(AI_SERVICE_TIMEOUT_MS),
+      }),
+      fetch(`${baseUrl}/api/v1/ai/culinary-trends${query}`, {
+        method: 'POST',
+        headers,
+        body: '{}',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(AI_SERVICE_TIMEOUT_MS),
+      }),
+    ]);
 
-    if (!response.ok || !result?.success) {
-      return {
-        ok: false,
-        configured: true,
-        reason: `AI Service mengembalikan HTTP ${response.status}.`,
-      };
+    let priceReport: JsonObject = {};
+    let trendReport: JsonObject = {};
+    const errors: string[] = [];
+
+    if (priceResult.status === 'fulfilled') {
+      const response = priceResult.value;
+      const body = asObject(
+        await response.json().catch(() => null),
+      );
+
+      if (response.ok) {
+        priceReport = body;
+      } else {
+        errors.push(`Harga komoditas HTTP ${response.status}`);
+      }
+    } else {
+      errors.push('Gagal mengambil harga komoditas');
     }
 
-    const root = asObject(result.data);
-    const priceCache = asObject(root.commodityPrices);
-    const trendCache = asObject(root.culinaryTrends);
-    const summaryCache = asObject(root.executiveSummary);
+    if (trendResult.status === 'fulfilled') {
+      const response = trendResult.value;
+      const body = asObject(
+        await response.json().catch(() => null),
+      );
 
-    const priceReport = asObject(priceCache.payload);
-    const trendReport = asObject(trendCache.payload);
-    const summaryReport = asObject(summaryCache.payload);
+      if (response.ok) {
+        trendReport = body;
+      } else {
+        errors.push(`Tren kuliner HTTP ${response.status}`);
+      }
+    } else {
+      errors.push('Gagal mengambil tren kuliner');
+    }
 
-    const priceDate = asString(
-      priceReport.tanggal,
-      asString(priceReport.generated_at),
-    );
-    const trendDate = asString(
-      trendReport.tanggal,
-      asString(trendReport.generated_at),
-    );
+    const commodities: CommodityPrice[] = asArray(
+      priceReport.komoditas,
+    ).map((item) => {
+      const commodity = asObject(item);
 
-    const commodities: CommodityPrice[] = asArray(priceReport.komoditas).map(
-      (item) => {
-        const commodity = asObject(item);
-        const sources = asStringList(commodity.sumber_berita);
+      const sources = asStringList(commodity.sumber_berita);
 
-        return {
-          name: asString(commodity.nama_komoditas, 'Komoditas'),
-          type: 'commodity',
-          date: priceDate,
-          region: asString(root.wilayah, asString(priceReport.wilayah)),
-          price: asNumber(commodity.harga_per_kg),
-          changePercentage: asNumber(commodity.persentase_perubahan),
-          source: sources.length
-            ? sources.join(', ')
-            : 'Sumber tidak dicantumkan',
-        };
-      },
-    );
+      const reportSources = asArray(priceReport.sumber).map(
+        (source) => {
+          const citation = asObject(source);
+          const title = asString(citation.judul);
+          const url = asString(citation.url);
 
-    const foodTrends: FoodTrend[] = asArray(trendReport.tren).map((item) => {
+          return title && url ? `${title} (${url})` : title || url;
+        },
+      ).filter(Boolean);
+
+      return {
+        name: asString(commodity.nama_komoditas, 'Komoditas'),
+        type: 'commodity',
+        date: asString(
+          priceReport.tanggal,
+          asString(priceReport.generated_at),
+        ),
+        region: asString(priceReport.wilayah, wilayah),
+        price: asNumber(commodity.harga_per_kg),
+        changePercentage: asNumber(
+          commodity.persentase_perubahan,
+        ),
+        source: sources.length
+          ? sources.join(', ')
+          : reportSources.join(', ') || 'Sumber tidak dicantumkan',
+      };
+    });
+
+    const foodTrends: FoodTrend[] = asArray(
+      trendReport.tren,
+    ).map((item) => {
       const trend = asObject(item);
 
       return {
         name: asString(trend.nama_tren, 'Tren kuliner'),
         type: 'food_trend',
-        date: trendDate,
+        date: asString(
+          trendReport.tanggal,
+          asString(trendReport.generated_at),
+        ),
         payload: {
           description: asString(trend.deskripsi),
           recommendation: asString(trend.saran_aksi),
@@ -181,21 +238,31 @@ export async function fetchMarketTrendsFromAIService(): Promise<ExternalAIServic
       };
     });
 
-    const recommendations = asArray(summaryReport.rekomendasi).map(asObject);
+    if (commodities.length === 0 && foodTrends.length === 0) {
+      return {
+        ok: false,
+        configured: true,
+        reason: errors.length
+          ? errors.join('. ')
+          : 'AI Service belum mengembalikan data harga komoditas atau tren kuliner.',
+      };
+    }
+
+    const isFallback =
+      priceReport.is_offline_cache === true ||
+      trendReport.is_offline_cache === true ||
+      priceReport.status_data === 'Offline Data' ||
+      trendReport.status_data === 'Offline Data';
+
     const executiveSummary: ExecutiveSummary = {
-      headline: asString(recommendations[0]?.judul, 'Ringkasan Eksekutif'),
-      content: asString(summaryReport.ringkasan_eksekutif),
-      actionItems: recommendations
-        .map((item) => asString(item.aksi))
-        .filter(Boolean),
+      headline: '',
+      content: '',
+      actionItems: [],
       generatedAt: asString(
-        summaryReport.generated_at,
-        asString(summaryCache.cachedAt),
+        trendReport.generated_at,
+        asString(priceReport.generated_at),
       ),
     };
-
-    const aiMeta = asObject(result.meta);
-    const isFallback = aiMeta.isFallback === true;
 
     return {
       ok: true,
@@ -205,11 +272,13 @@ export async function fetchMarketTrendsFromAIService(): Promise<ExternalAIServic
         executiveSummary,
       },
       isFallback,
-      ...(isFallback
+      ...(isFallback || errors.length > 0
         ? {
-          fallbackReason:
-            'Data Radar Tren dibaca dari cache AI Service yang tersimpan.',
-        }
+            fallbackReason: [
+              isFallback ? 'AI Service menggunakan data offline/cache.' : '',
+              ...errors,
+            ].filter(Boolean).join(' '),
+          }
         : {}),
     };
   } catch (error) {
@@ -228,6 +297,8 @@ export async function fetchMarketTrendsFromAIService(): Promise<ExternalAIServic
     };
   }
 }
+
+
 
 type MarketTrendDbRow = {
   id: string;
@@ -741,56 +812,74 @@ export async function readCachedTrendsAndSummary(
   const foodTrends: FoodTrend[] = [];
   const seenFoodTrends = new Set<string>();
 
-  for (const row of trendRows) {
-    const isCommodity = row.type === 'commodity' || row.kind === 'price';
-    const isFoodTrend = row.type === 'food_trend' || row.kind === 'trend';
 
-    if (isCommodity) {
-      const key = row.name.trim().toLowerCase();
-      if (seenCommodities.has(key)) continue;
-      seenCommodities.add(key);
+for (const row of trendRows) {
+  // Abaikan data cache yang tidak memiliki nama valid.
+  const name = typeof row.name === 'string' ? row.name.trim() : '';
 
-      commodities.push({
-        name: row.name,
-        type: 'commodity',
-        date: row.trend_date,
-        region: row.region ?? 'Surabaya',
-        price: row.price !== null && row.price !== undefined ? Number(row.price) : null,
-        changePercentage:
-          row.change_pct !== null && row.change_pct !== undefined
-            ? Number(row.change_pct)
-            : null,
-        source: row.source ?? 'Cache Database',
-      });
-    } else if (isFoodTrend) {
-      const key = row.name.trim().toLowerCase();
-      if (seenFoodTrends.has(key)) continue;
-      seenFoodTrends.add(key);
-
-      const rawPayload =
-        row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
-          ? (row.payload as Record<string, unknown>)
-          : {};
-
-      foodTrends.push({
-        name: row.name,
-        type: 'food_trend',
-        date: row.trend_date,
-        payload: {
-          ...rawPayload,
-          description:
-            typeof rawPayload.description === 'string'
-              ? rawPayload.description
-              : 'Informasi tren kuliner terkini.',
-          recommendation:
-            typeof rawPayload.recommendation === 'string'
-              ? rawPayload.recommendation
-              : 'Pantau minat pelanggan terhadap variasi menu terkait.',
-        },
-      });
-    }
+  if (!name) {
+    console.warn(
+      '[readCachedTrendsAndSummary] Mengabaikan baris market_trends tanpa nama:',
+      row.id,
+    );
+    continue;
   }
 
+  const isCommodity = row.type === 'commodity' || row.kind === 'price';
+  const isFoodTrend = row.type === 'food_trend' || row.kind === 'trend';
+
+  if (isCommodity) {
+    const key = name.toLowerCase();
+
+    if (seenCommodities.has(key)) continue;
+    seenCommodities.add(key);
+
+    commodities.push({
+      name,
+      type: 'commodity',
+      date: row.trend_date,
+      region: row.region ?? 'Surabaya',
+      price:
+        row.price !== null && row.price !== undefined
+          ? Number(row.price)
+          : null,
+      changePercentage:
+        row.change_pct !== null && row.change_pct !== undefined
+          ? Number(row.change_pct)
+          : null,
+      source: row.source ?? 'Cache Database',
+    });
+  } else if (isFoodTrend) {
+    const key = name.toLowerCase();
+
+    if (seenFoodTrends.has(key)) continue;
+    seenFoodTrends.add(key);
+
+    const rawPayload =
+      row.payload &&
+      typeof row.payload === 'object' &&
+      !Array.isArray(row.payload)
+        ? (row.payload as Record<string, unknown>)
+        : {};
+
+    foodTrends.push({
+      name,
+      type: 'food_trend',
+      date: row.trend_date,
+      payload: {
+        ...rawPayload,
+        description:
+          typeof rawPayload.description === 'string'
+            ? rawPayload.description
+            : 'Informasi tren kuliner terkini.',
+        recommendation:
+          typeof rawPayload.recommendation === 'string'
+            ? rawPayload.recommendation
+            : 'Pantau minat pelanggan terhadap variasi menu terkait.',
+      },
+    });
+  }
+}
   const actionItems: string[] = Array.isArray(summaryRow?.action_items)
     ? (summaryRow.action_items as unknown[]).filter(
       (item): item is string => typeof item === 'string',

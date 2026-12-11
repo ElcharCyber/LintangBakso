@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { getCurrentUser } from '@/lib/services/auth.service';
 import OwnerDashboard from '@/components/dashboard/OwnerDashboard';
 import StaffDashboard from '@/components/dashboard/StaffDashboard';
@@ -17,6 +18,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
   // SEMENTARA: buka /dashboard?preview=staff saat `npm run dev`
   // untuk melihat dashboard staf tanpa login dan tanpa backend.
   if (process.env.NODE_ENV === 'development' && preview === 'staff') {
+    await connection();
     return (
       <StaffDashboard
         user={PREVIEW_STAFF_USER}

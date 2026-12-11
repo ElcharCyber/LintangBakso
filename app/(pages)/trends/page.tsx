@@ -73,12 +73,12 @@ export default function TrendsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCommodityName, setSelectedCommodityName] = useState('');
 
-const loadTrends = useCallback(async () => {
+const loadTrends = useCallback(async (refresh = false) => {
   try {
     setLoading(true);
     setErrorMessage('');
 
-    const response = await getMarketTrends();
+    const response = await getMarketTrends(refresh);
 
     setData(response.data);
     setMeta(response.meta);
@@ -97,7 +97,7 @@ const loadTrends = useCallback(async () => {
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      void loadTrends();
+      void loadTrends(true);
     }, 0);
 
     return () => window.clearTimeout(timeoutId);
@@ -169,7 +169,7 @@ const loadTrends = useCallback(async () => {
               <button
                 type="button"
                 className="radar-refresh-button"
-                onClick={() => void loadTrends()}
+                onClick={() => void loadTrends(true)}
                 disabled={loading}
               >
                 <RefreshCw
@@ -211,7 +211,7 @@ const loadTrends = useCallback(async () => {
                 <p>{errorMessage}</p>
                 <button
                   type="button"
-                  onClick={() => void loadTrends()}
+                  onClick={() => void loadTrends(true)}
                 >
                   Coba Lagi
                 </button>
