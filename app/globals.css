@@ -5365,6 +5365,10 @@
     background: linear-gradient(180deg, #FFFFFF 0%, #F9FCFA 100%);
   }
 
+  .owner-dashboard-grid-item > .ai-summary-card {
+    height: auto;
+  }
+
   .ai-summary-header,
   .ai-summary-heading {
     display: flex;
@@ -5398,7 +5402,7 @@
 
   .ai-summary-empty {
     display: flex;
-    flex: 1;
+    flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -5502,7 +5506,8 @@
 
   /* PROYEKSI MENU */
   .menu-forecast-card {
-    margin-bottom: 22px;
+    height: auto;
+    margin-bottom: 10px;
   }
 
   .menu-forecast-heading,
