@@ -8,7 +8,7 @@ import type {
   MarketTrendsData,
 } from '@/lib/types';
 
-const GEMINI_MODEL = 'gemini-3.5-flash';
+const GEMINI_MODEL = 'gemini-2.0-flash';
 const GEMINI_TIMEOUT_MS = 15_000;
 const AI_SERVICE_TIMEOUT_MS = 120_000;
 
