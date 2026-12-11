@@ -52,11 +52,20 @@ export default function ShoppingList({
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [activeTab, setActiveTab] = useState<ShoppingTab>('tomorrow');
   const [errorMessage, setErrorMessage] = useState('');
+  const [budgetInput, setBudgetInput] = useState(
+    String(data.totalEstimatedCost),
+  );
 
   const purchasedCount = items.filter((item) => item.isPurchased).length;
   const remainingCount = items.length - purchasedCount;
   const progress =
     items.length > 0 ? (purchasedCount / items.length) * 100 : 0;
+  const budget = Number(budgetInput) || 0;
+  const budgetDifference = budget - data.totalEstimatedCost;
+  const underBudget =
+    budgetDifference > 0 ? budgetDifference : 0;
+  const overBudget =
+    budgetDifference < 0 ? Math.abs(budgetDifference) : 0;
 
   const handlePurchasedChange = async (
     itemId: string,
@@ -237,6 +246,32 @@ export default function ShoppingList({
           <small>
             {purchasedCount} dari {items.length} bahan telah dibeli
           </small>
+        </div>
+      </div>
+
+      <div className="shopping-budget-comparison">
+        <div className="shopping-budget-input">
+          <label htmlFor="shopping-budget">Anggaran Belanja</label>
+          <input
+            id="shopping-budget"
+            type="number"
+            min="0"
+            step="1000"
+            value={budgetInput}
+            onChange={(event) => setBudgetInput(event.target.value)}
+          />
+        </div>
+
+        <div className="shopping-budget-difference">
+          <span>Sisa Anggaran</span>
+          <strong>{formatCurrency(underBudget)}</strong>
+          <small>Anggaran masih tersedia</small>
+        </div>
+
+        <div className="shopping-budget-difference shopping-budget-difference--over">
+          <span>Kelebihan Biaya</span>
+          <strong>{formatCurrency(overBudget)}</strong>
+          <small>Estimasi melewati anggaran</small>
         </div>
       </div>
 

@@ -1,8 +1,7 @@
-﻿
-'use client';
+﻿'use client';
 
-import { useEffect, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import { useState } from 'react';
+import type { ChangeEvent, FocusEvent } from 'react';
 
 export type DashboardPeriod =
   | 'all'
@@ -68,7 +67,9 @@ const disabledStyle = {
   opacity: 0.8,
 };
 
-export default function DashboardFilters({
+type DashboardFiltersFormProps = DashboardFiltersProps;
+
+function DashboardFiltersForm({
   menuSearch,
   onMenuSearchChange,
   menuNames,
@@ -78,28 +79,11 @@ export default function DashboardFilters({
   customEndDate,
   onCustomStartDateChange,
   onCustomEndDateChange,
-}: DashboardFiltersProps) {
-  const [draftMenuSearch, setDraftMenuSearch] =
-    useState(menuSearch);
-  const [draftPeriod, setDraftPeriod] =
-    useState(selectedPeriod);
-  const [draftStartDate, setDraftStartDate] =
-    useState(customStartDate);
-  const [draftEndDate, setDraftEndDate] =
-    useState(customEndDate);
-
-  useEffect(() => {
-    setDraftMenuSearch(menuSearch);
-  }, [menuSearch]);
-
-  useEffect(() => {
-    setDraftPeriod(selectedPeriod);
-  }, [selectedPeriod]);
-
-  useEffect(() => {
-    setDraftStartDate(customStartDate);
-    setDraftEndDate(customEndDate);
-  }, [customStartDate, customEndDate]);
+}: DashboardFiltersFormProps) {
+  const [draftMenuSearch, setDraftMenuSearch] = useState(menuSearch);
+  const [draftPeriod, setDraftPeriod] = useState(selectedPeriod);
+  const [draftStartDate, setDraftStartDate] = useState(customStartDate);
+  const [draftEndDate, setDraftEndDate] = useState(customEndDate);
 
   const handlePeriodChange = (
     event: ChangeEvent<HTMLSelectElement>,
@@ -115,9 +99,7 @@ export default function DashboardFilters({
   };
 
   const handleControlFocus = (
-    event: React.FocusEvent<
-      HTMLInputElement | HTMLSelectElement
-    >,
+    event: FocusEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     event.currentTarget.style.borderColor = '#DC2626';
     event.currentTarget.style.boxShadow =
@@ -125,9 +107,7 @@ export default function DashboardFilters({
   };
 
   const handleControlBlur = (
-    event: React.FocusEvent<
-      HTMLInputElement | HTMLSelectElement
-    >,
+    event: FocusEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     event.currentTarget.style.borderColor = '#b7cbb9';
     event.currentTarget.style.boxShadow = 'none';
@@ -137,10 +117,7 @@ export default function DashboardFilters({
     <section className="dashboard-filters">
       {/* Pencarian menu */}
       <div style={{ marginBottom: '18px' }}>
-        <label
-          htmlFor="dashboard-menu-search"
-          style={labelStyle}
-        >
+        <label htmlFor="dashboard-menu-search" style={labelStyle}>
           Cari Nama Menu
         </label>
 
@@ -150,9 +127,7 @@ export default function DashboardFilters({
           list="dashboard-menu-options"
           placeholder="Cari nama menu..."
           value={draftMenuSearch}
-          onChange={(event) =>
-            setDraftMenuSearch(event.target.value)
-          }
+          onChange={(event) => setDraftMenuSearch(event.target.value)}
           onFocus={handleControlFocus}
           onBlur={handleControlBlur}
           style={controlStyle}
@@ -175,10 +150,7 @@ export default function DashboardFilters({
         }}
       >
         <div>
-          <label
-            htmlFor="dashboard-period"
-            style={labelStyle}
-          >
+          <label htmlFor="dashboard-period" style={labelStyle}>
             Periode
           </label>
 
@@ -191,10 +163,7 @@ export default function DashboardFilters({
             style={controlStyle}
           >
             {periods.map((period) => (
-              <option
-                key={period.value}
-                value={period.value}
-              >
+              <option key={period.value} value={period.value}>
                 {period.label}
               </option>
             ))}
@@ -202,35 +171,21 @@ export default function DashboardFilters({
         </div>
 
         <div>
-          <label
-            htmlFor="dashboard-channel"
-            style={labelStyle}
-          >
+          <label htmlFor="dashboard-channel" style={labelStyle}>
             Channel Penjualan
           </label>
 
-          <select
-            id="dashboard-channel"
-            disabled
-            style={disabledStyle}
-          >
+          <select id="dashboard-channel" disabled style={disabledStyle}>
             <option value="">Belum tersedia di data</option>
           </select>
         </div>
 
         <div>
-          <label
-            htmlFor="dashboard-payment"
-            style={labelStyle}
-          >
+          <label htmlFor="dashboard-payment" style={labelStyle}>
             Metode Pembayaran
           </label>
 
-          <select
-            id="dashboard-payment"
-            disabled
-            style={disabledStyle}
-          >
+          <select id="dashboard-payment" disabled style={disabledStyle}>
             <option value="">Belum tersedia di data</option>
           </select>
         </div>
@@ -250,10 +205,7 @@ export default function DashboardFilters({
           }}
         >
           <div>
-            <label
-              htmlFor="dashboard-start-date"
-              style={labelStyle}
-            >
+            <label htmlFor="dashboard-start-date" style={labelStyle}>
               Dari Tanggal
             </label>
 
@@ -262,9 +214,7 @@ export default function DashboardFilters({
               type="date"
               value={draftStartDate}
               max={draftEndDate || undefined}
-              onChange={(event) =>
-                setDraftStartDate(event.target.value)
-              }
+              onChange={(event) => setDraftStartDate(event.target.value)}
               onFocus={handleControlFocus}
               onBlur={handleControlBlur}
               style={controlStyle}
@@ -272,10 +222,7 @@ export default function DashboardFilters({
           </div>
 
           <div>
-            <label
-              htmlFor="dashboard-end-date"
-              style={labelStyle}
-            >
+            <label htmlFor="dashboard-end-date" style={labelStyle}>
               Sampai Tanggal
             </label>
 
@@ -284,9 +231,7 @@ export default function DashboardFilters({
               type="date"
               value={draftEndDate}
               min={draftStartDate || undefined}
-              onChange={(event) =>
-                setDraftEndDate(event.target.value)
-              }
+              onChange={(event) => setDraftEndDate(event.target.value)}
               onFocus={handleControlFocus}
               onBlur={handleControlBlur}
               style={controlStyle}
@@ -312,4 +257,15 @@ export default function DashboardFilters({
       </div>
     </section>
   );
+}
+
+export default function DashboardFilters(props: DashboardFiltersProps) {
+  const syncKey = [
+    props.menuSearch,
+    props.selectedPeriod,
+    props.customStartDate,
+    props.customEndDate,
+  ].join('|');
+
+  return <DashboardFiltersForm key={syncKey} {...props} />;
 }

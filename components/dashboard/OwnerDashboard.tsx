@@ -285,7 +285,7 @@ export default function OwnerDashboard() {
     const requestId = ++trendsRequestId.current;
 
     try {
-      const result = await getMarketTrends();
+      const result = await getMarketTrends(true);
 
       if (requestId !== trendsRequestId.current) return;
 
