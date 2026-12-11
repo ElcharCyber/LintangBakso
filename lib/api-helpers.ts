@@ -162,7 +162,7 @@ export async function requireRole(
     const user: User = {
       id: profile.id,
       name: profile.full_name,
-      email: profile.email,
+      email: profile.email ?? authData.user.email ?? '',
       phone: profile.phone,
       avatarUrl: profile.avatar_url,
       role: profile.role,

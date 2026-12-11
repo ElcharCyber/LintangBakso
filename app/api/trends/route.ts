@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import {
+  attachCommodityPriceHistory,
   buildEmptyTrendsFallback,
   fetchMarketTrendsFromAIService,
   generateMarketTrendsWithGemini,
@@ -33,13 +34,22 @@ async function persistTrendsAndSummary(
     );
   }
 
-  // Simpan ringkasan eksekutif terbaru (non-blocking jika schema butuh run_id khusus).
+  // Simpan ringkasan eksekutif terbaru sesuai schema NOT NULL pada executive_summaries.
   const { error: summaryInsertError } = await supabase
     .from('executive_summaries')
     .insert({
+      summary_date: trendDate,
       headline: data.executiveSummary.headline,
       content: data.executiveSummary.content,
+      summary_text: data.executiveSummary.content,
       action_items: data.executiveSummary.actionItems,
+      payload: {
+        headline: data.executiveSummary.headline,
+        content: data.executiveSummary.content,
+        actionItems: data.executiveSummary.actionItems,
+        generatedAt:
+          data.executiveSummary.generatedAt ?? new Date().toISOString(),
+      },
     });
 
   if (summaryInsertError) {
@@ -111,9 +121,16 @@ export async function GET(request: NextRequest) {
     const aiServiceResult = await fetchMarketTrendsFromAIService();
     if (aiServiceResult.ok) {
       await persistTrendsAndSummary(writer, aiServiceResult.data, todayJakarta);
+      const commoditiesWithHistory = await attachCommodityPriceHistory(
+        writer ?? auth.supabase,
+        aiServiceResult.data.commodities,
+      );
 
       return apiSuccess(
-        aiServiceResult.data,
+        {
+          ...aiServiceResult.data,
+          commodities: commoditiesWithHistory,
+        },
         'Data Radar Tren berhasil diambil.',
         200,
         {
@@ -158,9 +175,16 @@ export async function GET(request: NextRequest) {
     };
 
     await persistTrendsAndSummary(writer, freshData, todayJakarta);
+    const commoditiesWithHistory = await attachCommodityPriceHistory(
+      writer ?? auth.supabase,
+      freshData.commodities,
+    );
 
     return apiSuccess(
-      freshData,
+      {
+        ...freshData,
+        commodities: commoditiesWithHistory,
+      },
       'Data market trends berhasil diambil',
       200,
       { isFallback: false },

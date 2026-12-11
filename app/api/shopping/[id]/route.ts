@@ -29,7 +29,7 @@ type JoinedPurchaseList = {
 
 type ShoppingItemDetailRow = {
   id: string;
-  purchase_list_id: string;
+  list_id: string;
   ingredient_id: string;
   gross_requirement: number;
   remaining_stock: number;
@@ -80,7 +80,7 @@ export async function GET(
     const { data, error } = await auth.supabase
       .from('purchase_list_items')
       .select(
-        'id, purchase_list_id, ingredient_id, gross_requirement, remaining_stock, net_requirement, purchase_quantity, purchase_unit, is_bought, ingredients!inner(id, name, purchase_unit), purchase_lists!inner(*)',
+        'id, list_id, ingredient_id, gross_requirement, remaining_stock, net_requirement, purchase_quantity, purchase_unit, is_bought, ingredients!inner(id, name, purchase_unit), purchase_lists!inner(*)',
       )
       .eq('id', itemId)
       .maybeSingle();
@@ -301,7 +301,7 @@ export async function PATCH(
   try {
     const { data: existingItem, error: existingError } = await auth.supabase
       .from('purchase_list_items')
-      .select('id, purchase_list_id')
+      .select('id, list_id')
       .eq('id', itemId)
       .maybeSingle();
 
@@ -345,7 +345,7 @@ export async function PATCH(
     const { data: siblingItems, error: siblingError } = await auth.supabase
       .from('purchase_list_items')
       .select('is_bought')
-      .eq('purchase_list_id', existingItem.purchase_list_id);
+      .eq('list_id', existingItem.list_id);
 
     if (siblingError) {
       console.error(
@@ -374,7 +374,7 @@ export async function PATCH(
     const { error: updateListError } = await auth.supabase
       .from('purchase_lists')
       .update({ status: parentStatus })
-      .eq('id', existingItem.purchase_list_id);
+      .eq('id', existingItem.list_id);
 
     if (updateListError) {
       console.error(

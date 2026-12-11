@@ -845,32 +845,20 @@ export async function processSalesUpload({
     );
   }
 
-  type DailySaleUpsertRow = {
-    upload_id: string;
-    menu_id: string;
-    sale_date: string;
-    quantity: number;
-    revenue: number;
-    status: 'sale' | 'refund';
-    refund_reason: string | null;
-  };
-
-  const salesPayload: DailySaleUpsertRow[] = validRows.map((row) => ({
-    upload_id: createdBatch.id,
-    menu_id: row.menu_id,
-    sale_date: row.sale_date,
-    quantity: row.quantity,
-    revenue: row.revenue,
-    status: row.status,
-    refund_reason: row.refund_reason,
-  }));
+  const salesPayload: Database['public']['Tables']['daily_sales']['Insert'][] =
+    validRows.map((row) => ({
+      upload_id: createdBatch.id,
+      menu_id: row.menu_id,
+      sale_date: row.sale_date,
+      quantity: row.quantity,
+      revenue: row.revenue,
+      status: row.status,
+      refund_reason: row.refund_reason,
+    }));
 
   const { error: salesInsertError } = await supabase
     .from('daily_sales')
-    .upsert(
-      salesPayload as unknown as Database['public']['Tables']['daily_sales']['Insert'][],
-      { onConflict: 'sale_date,menu_id,status' },
-    );
+    .upsert(salesPayload, { onConflict: 'sale_date,menu_id,status' });
 
   if (salesInsertError) {
     console.error('[processSalesUpload] Sales insert error:', salesInsertError);

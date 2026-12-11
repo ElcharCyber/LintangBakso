@@ -23,7 +23,7 @@ type UploadBatchRow = {
 
 type DailySalesRow = {
   id: string;
-  batch_id: string;
+  upload_id: string;
   menu_id: string;
   sale_date: string;
   quantity: number;
@@ -31,8 +31,8 @@ type DailySalesRow = {
   status: 'sale' | 'refund';
   refund_reason: string | null;
   menus:
-    | { name: string; category: MenuCategory }
-    | { name: string; category: MenuCategory }[]
+    | { name: string; category: MenuCategory | null }
+    | { name: string; category: MenuCategory | null }[]
     | null;
 };
 
@@ -54,7 +54,7 @@ function mapSale(row: DailySalesRow): SalesUploadDetailRow {
 
   return {
     id: row.id,
-    batchId: row.batch_id,
+    batchId: row.upload_id,
     menuId: row.menu_id,
     menuName: menu?.name ?? 'Menu tidak tersedia',
     category: menu?.category ?? 'bakso',
@@ -110,9 +110,9 @@ export async function GET(
     const { data: sales, error: salesError } = await auth.supabase
       .from('daily_sales')
       .select(
-        'id, batch_id, menu_id, sale_date, quantity, revenue, status, refund_reason, menus!inner(name, category)',
+        'id, upload_id, menu_id, sale_date, quantity, revenue, status, refund_reason, menus!inner(name, category)',
       )
-      .eq('batch_id', batchId)
+      .eq('upload_id', batchId)
       .order('sale_date', { ascending: true })
       .order('created_at', { ascending: true });
 

@@ -13,7 +13,7 @@ export type Database = {
         Row: {
           id: string;
           full_name: string;
-          email: string;
+          email: string | null;
           phone: string | null;
           avatar_url: string | null;
           role: 'owner' | 'kitchen_staff';
@@ -22,16 +22,16 @@ export type Database = {
         Insert: {
           id: string;
           full_name: string;
-          email: string;
+          email?: string | null;
           phone?: string | null;
           avatar_url?: string | null;
-          role: 'owner' | 'kitchen_staff';
+          role?: 'owner' | 'kitchen_staff';
           created_at?: string;
         };
         Update: {
           id?: string;
           full_name?: string;
-          email?: string;
+          email?: string | null;
           phone?: string | null;
           avatar_url?: string | null;
           role?: 'owner' | 'kitchen_staff';
@@ -44,33 +44,36 @@ export type Database = {
           id: string;
           uploaded_by: string;
           file_name: string;
-          format: 'csv' | 'xlsx';
           file_hash: string;
+          format: 'csv' | 'xlsx';
+          validation_status: string;
+          validation_message: string | null;
           total_rows: number;
           error_rows: number;
-          validation_status: string | null;
           uploaded_at: string;
         };
         Insert: {
           id?: string;
           uploaded_by: string;
           file_name: string;
-          format: 'csv' | 'xlsx';
           file_hash: string;
-          total_rows: number;
+          format: 'csv' | 'xlsx';
+          validation_status: string;
+          validation_message?: string | null;
+          total_rows?: number;
           error_rows?: number;
-          validation_status?: string | null;
           uploaded_at?: string;
         };
         Update: {
           id?: string;
           uploaded_by?: string;
           file_name?: string;
-          format?: 'csv' | 'xlsx';
           file_hash?: string;
+          format?: 'csv' | 'xlsx';
+          validation_status?: string;
+          validation_message?: string | null;
           total_rows?: number;
           error_rows?: number;
-          validation_status?: string | null;
           uploaded_at?: string;
         };
         Relationships: [
@@ -88,72 +91,66 @@ export type Database = {
           id: string;
           code: string;
           name: string;
-          category: 'bakso' | 'pelengkap' | 'minuman';
+          category: 'bakso' | 'pelengkap' | 'minuman' | null;
           price: number;
-          description: string | null;
           is_active: boolean;
-          created_at: string;
         };
         Insert: {
           id?: string;
           code: string;
           name: string;
-          category: 'bakso' | 'pelengkap' | 'minuman';
-          price: number;
-          description?: string | null;
+          category?: 'bakso' | 'pelengkap' | 'minuman' | null;
+          price?: number;
           is_active?: boolean;
-          created_at?: string;
         };
         Update: {
           id?: string;
           code?: string;
           name?: string;
-          category?: 'bakso' | 'pelengkap' | 'minuman';
+          category?: 'bakso' | 'pelengkap' | 'minuman' | null;
           price?: number;
-          description?: string | null;
           is_active?: boolean;
-          created_at?: string;
         };
         Relationships: [];
       };
       daily_sales: {
         Row: {
           id: string;
-          batch_id: string | null;
+          upload_id: string;
           menu_id: string;
           sale_date: string;
           quantity: number;
           revenue: number;
+          created_at: string;
           status: 'sale' | 'refund';
           refund_reason: string | null;
-          created_at: string;
         };
         Insert: {
           id?: string;
-          batch_id?: string | null;
+          upload_id: string;
           menu_id: string;
           sale_date: string;
           quantity: number;
           revenue: number;
+          created_at?: string;
           status?: 'sale' | 'refund';
           refund_reason?: string | null;
-          created_at?: string;
         };
         Update: {
           id?: string;
-          batch_id?: string | null;
+          upload_id?: string;
           menu_id?: string;
           sale_date?: string;
           quantity?: number;
           revenue?: number;
+          created_at?: string;
           status?: 'sale' | 'refund';
           refund_reason?: string | null;
-          created_at?: string;
         };
         Relationships: [
           {
-            foreignKeyName: 'daily_sales_batch_id_fkey';
-            columns: ['batch_id'];
+            foreignKeyName: 'daily_sales_upload_id_fkey';
+            columns: ['upload_id'];
             isOneToOne: false;
             referencedRelation: 'upload_batches';
             referencedColumns: ['id'];
@@ -177,8 +174,8 @@ export type Database = {
             | 'tepung'
             | 'sayuran'
             | 'kemasan'
-            | 'lainnya';
-          min_stock_gram: number;
+            | 'lainnya'
+            | null;
           base_unit: 'gram' | 'ml' | 'pcs' | 'butir';
           purchase_unit:
             | 'gram'
@@ -192,24 +189,21 @@ export type Database = {
             | 'sachet'
             | 'plastik';
           conversion_factor: number;
-          package_size: number;
-          estimated_price: number | null;
-          shelf_life_days: number;
-          waste_pct: number;
-          is_active: boolean;
-          created_at: string;
+          grams_per_unit: number | null;
+          estimated_price: number;
+          min_stock_gram: number;
         };
         Insert: {
           id?: string;
           name: string;
-          category:
+          category?:
             | 'daging'
             | 'bumbu'
             | 'tepung'
             | 'sayuran'
             | 'kemasan'
-            | 'lainnya';
-          min_stock_gram: number;
+            | 'lainnya'
+            | null;
           base_unit: 'gram' | 'ml' | 'pcs' | 'butir';
           purchase_unit:
             | 'gram'
@@ -222,13 +216,10 @@ export type Database = {
             | 'biji'
             | 'sachet'
             | 'plastik';
-          conversion_factor: number;
-          package_size?: number;
-          estimated_price?: number | null;
-          shelf_life_days?: number;
-          waste_pct?: number;
-          is_active?: boolean;
-          created_at?: string;
+          conversion_factor?: number;
+          grams_per_unit?: number | null;
+          estimated_price?: number;
+          min_stock_gram?: number;
         };
         Update: {
           id?: string;
@@ -239,8 +230,8 @@ export type Database = {
             | 'tepung'
             | 'sayuran'
             | 'kemasan'
-            | 'lainnya';
-          min_stock_gram?: number;
+            | 'lainnya'
+            | null;
           base_unit?: 'gram' | 'ml' | 'pcs' | 'butir';
           purchase_unit?:
             | 'gram'
@@ -254,12 +245,9 @@ export type Database = {
             | 'sachet'
             | 'plastik';
           conversion_factor?: number;
-          package_size?: number;
-          estimated_price?: number | null;
-          shelf_life_days?: number;
-          waste_pct?: number;
-          is_active?: boolean;
-          created_at?: string;
+          grams_per_unit?: number | null;
+          estimated_price?: number;
+          min_stock_gram?: number;
         };
         Relationships: [];
       };
@@ -267,28 +255,28 @@ export type Database = {
         Row: {
           id: string;
           ingredient_id: string;
+          input_by: string;
+          stock_date: string;
           physical_stock: number;
           notes: string | null;
-          stock_date: string;
-          input_by: string;
           created_at: string;
         };
         Insert: {
           id?: string;
           ingredient_id: string;
-          physical_stock: number;
-          notes?: string | null;
-          stock_date: string;
           input_by: string;
+          stock_date: string;
+          physical_stock?: number;
+          notes?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           ingredient_id?: string;
+          input_by?: string;
+          stock_date?: string;
           physical_stock?: number;
           notes?: string | null;
-          stock_date?: string;
-          input_by?: string;
           created_at?: string;
         };
         Relationships: [
@@ -310,25 +298,22 @@ export type Database = {
       };
       recipe_items: {
         Row: {
-          id: string;
           menu_id: string;
           ingredient_id: string;
           quantity_per_portion: number;
-          created_at: string;
+          unit: string;
         };
         Insert: {
-          id?: string;
           menu_id: string;
           ingredient_id: string;
           quantity_per_portion: number;
-          created_at?: string;
+          unit: string;
         };
         Update: {
-          id?: string;
           menu_id?: string;
           ingredient_id?: string;
           quantity_per_portion?: number;
-          created_at?: string;
+          unit?: string;
         };
         Relationships: [
           {
@@ -350,24 +335,27 @@ export type Database = {
       forecast_runs: {
         Row: {
           id: string;
-          generated_at: string;
-          model_used: string;
+          history_start_date: string;
           horizon_days: number;
-          created_at: string;
+          model_used: string;
+          status: string;
+          generated_at: string;
         };
         Insert: {
           id?: string;
-          generated_at?: string;
+          history_start_date: string;
+          horizon_days?: number;
           model_used: string;
-          horizon_days: number;
-          created_at?: string;
+          status: string;
+          generated_at?: string;
         };
         Update: {
           id?: string;
-          generated_at?: string;
-          model_used?: string;
+          history_start_date?: string;
           horizon_days?: number;
-          created_at?: string;
+          model_used?: string;
+          status?: string;
+          generated_at?: string;
         };
         Relationships: [];
       };
@@ -378,10 +366,9 @@ export type Database = {
           menu_id: string;
           target_date: string;
           predicted_quantity: number;
-          lower_bound: number;
-          upper_bound: number;
+          lower_bound: number | null;
+          upper_bound: number | null;
           estimated_revenue: number;
-          created_at: string;
         };
         Insert: {
           id?: string;
@@ -389,10 +376,9 @@ export type Database = {
           menu_id: string;
           target_date: string;
           predicted_quantity: number;
-          lower_bound: number;
-          upper_bound: number;
+          lower_bound?: number | null;
+          upper_bound?: number | null;
           estimated_revenue: number;
-          created_at?: string;
         };
         Update: {
           id?: string;
@@ -400,10 +386,9 @@ export type Database = {
           menu_id?: string;
           target_date?: string;
           predicted_quantity?: number;
-          lower_bound?: number;
-          upper_bound?: number;
+          lower_bound?: number | null;
+          upper_bound?: number | null;
           estimated_revenue?: number;
-          created_at?: string;
         };
         Relationships: [
           {
@@ -424,27 +409,36 @@ export type Database = {
       };
       executive_summaries: {
         Row: {
-          id: string;
+          id: number;
           run_id: string | null;
-          headline: string;
-          content: string;
-          action_items: string[];
+          summary_date: string;
+          headline: string | null;
+          content: string | null;
+          summary_text: string | null;
+          action_items: Json;
+          payload: Json;
           created_at: string;
         };
         Insert: {
-          id?: string;
+          id?: number;
           run_id?: string | null;
-          headline: string;
-          content: string;
-          action_items: string[];
+          summary_date: string;
+          headline?: string | null;
+          content?: string | null;
+          summary_text?: string | null;
+          action_items: Json;
+          payload: Json;
           created_at?: string;
         };
         Update: {
-          id?: string;
+          id?: number;
           run_id?: string | null;
-          headline?: string;
-          content?: string;
-          action_items?: string[];
+          summary_date?: string;
+          headline?: string | null;
+          content?: string | null;
+          summary_text?: string | null;
+          action_items?: Json;
+          payload?: Json;
           created_at?: string;
         };
         Relationships: [
@@ -459,42 +453,45 @@ export type Database = {
       };
       market_trends: {
         Row: {
-          id: string;
-          name: string;
-          type: 'commodity' | 'food_trend';
-          kind?: string | null;
+          id: number;
+          kind: string | null;
+          type: string | null;
+          item: string | null;
+          name: string | null;
           trend_date: string;
-          region: string | null;
+          region: string;
           price: number | null;
           change_pct: number | null;
           source: string | null;
-          payload: Json | null;
+          payload: Json;
           created_at: string;
         };
         Insert: {
-          id?: string;
-          name: string;
-          type: 'commodity' | 'food_trend';
+          id?: number;
           kind?: string | null;
+          type?: string | null;
+          item?: string | null;
+          name?: string | null;
           trend_date: string;
-          region?: string | null;
+          region: string;
           price?: number | null;
           change_pct?: number | null;
           source?: string | null;
-          payload?: Json | null;
+          payload: Json;
           created_at?: string;
         };
         Update: {
-          id?: string;
-          name?: string;
-          type?: 'commodity' | 'food_trend';
+          id?: number;
           kind?: string | null;
+          type?: string | null;
+          item?: string | null;
+          name?: string | null;
           trend_date?: string;
-          region?: string | null;
+          region?: string;
           price?: number | null;
           change_pct?: number | null;
           source?: string | null;
-          payload?: Json | null;
+          payload?: Json;
           created_at?: string;
         };
         Relationships: [];
@@ -502,37 +499,42 @@ export type Database = {
       purchase_lists: {
         Row: {
           id: string;
-          run_id: string | null;
+          run_id: string;
           purchase_date: string;
           total_cost: number;
-          status: string | null;
-          is_stock_fallback_zero: boolean;
+          status: string;
           created_at: string;
         };
         Insert: {
           id?: string;
-          run_id?: string | null;
+          run_id: string;
           purchase_date: string;
-          total_cost: number;
-          status?: string | null;
-          is_stock_fallback_zero?: boolean;
+          total_cost?: number;
+          status?: string;
           created_at?: string;
         };
         Update: {
           id?: string;
-          run_id?: string | null;
+          run_id?: string;
           purchase_date?: string;
           total_cost?: number;
-          status?: string | null;
-          is_stock_fallback_zero?: boolean;
+          status?: string;
           created_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'purchase_lists_run_id_fkey';
+            columns: ['run_id'];
+            isOneToOne: false;
+            referencedRelation: 'forecast_runs';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       purchase_list_items: {
         Row: {
           id: string;
-          purchase_list_id: string;
+          list_id: string;
           ingredient_id: string;
           gross_requirement: number;
           remaining_stock: number;
@@ -541,24 +543,22 @@ export type Database = {
           purchase_unit: string;
           estimated_subtotal: number;
           is_bought: boolean;
-          created_at: string;
         };
         Insert: {
           id?: string;
-          purchase_list_id: string;
+          list_id: string;
           ingredient_id: string;
-          gross_requirement: number;
-          remaining_stock: number;
-          net_requirement: number;
-          purchase_quantity: number;
+          gross_requirement?: number;
+          remaining_stock?: number;
+          net_requirement?: number;
+          purchase_quantity?: number;
           purchase_unit: string;
-          estimated_subtotal: number;
+          estimated_subtotal?: number;
           is_bought?: boolean;
-          created_at?: string;
         };
         Update: {
           id?: string;
-          purchase_list_id?: string;
+          list_id?: string;
           ingredient_id?: string;
           gross_requirement?: number;
           remaining_stock?: number;
@@ -567,12 +567,11 @@ export type Database = {
           purchase_unit?: string;
           estimated_subtotal?: number;
           is_bought?: boolean;
-          created_at?: string;
         };
         Relationships: [
           {
-            foreignKeyName: 'purchase_list_items_purchase_list_id_fkey';
-            columns: ['purchase_list_id'];
+            foreignKeyName: 'purchase_list_items_list_id_fkey';
+            columns: ['list_id'];
             isOneToOne: false;
             referencedRelation: 'purchase_lists';
             referencedColumns: ['id'];

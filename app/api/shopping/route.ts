@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { addDaysToIsoDate, getJakartaDateString } from '@/lib/ai';
 import { apiError, apiSuccess, requireRole } from '@/lib/api-helpers';
 import type {
   PurchaseUnit,
@@ -26,22 +27,8 @@ type PurchaseListItemRow = {
   ingredients: JoinedIngredient | JoinedIngredient[] | null;
 };
 
-function getJakartaDateString(offsetDays = 0): string {
-  const now = new Date();
-  const target = new Date(now.getTime() + offsetDays * 24 * 60 * 60 * 1000);
-
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(target);
-
-  const year = parts.find((p) => p.type === 'year')?.value;
-  const month = parts.find((p) => p.type === 'month')?.value;
-  const day = parts.find((p) => p.type === 'day')?.value;
-
-  return `${year}-${month}-${day}`;
+function getLocalJakartaDateString(offsetDays = 0): string {
+  return getJakartaDateString(offsetDays);
 }
 
 export async function GET(request: NextRequest) {
@@ -73,8 +60,8 @@ export async function GET(request: NextRequest) {
   }
 
   const { date, status } = validation.data;
-  const todayJakarta = getJakartaDateString(0);
-  const tomorrowJakarta = getJakartaDateString(1);
+  const todayJakarta = getLocalJakartaDateString(0);
+  const tomorrowJakarta = getLocalJakartaDateString(1);
 
   try {
     let targetList = null;
@@ -169,18 +156,25 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [itemsResult, historyResult] = await Promise.all([
+    const prevDate = addDaysToIsoDate(targetList.purchase_date, -1);
+
+    const [itemsResult, historyResult, stockInputsResult] = await Promise.all([
       auth.supabase
         .from('purchase_list_items')
         .select(
           'id, ingredient_id, gross_requirement, remaining_stock, net_requirement, purchase_quantity, purchase_unit, estimated_subtotal, is_bought, ingredients!inner(id, name, purchase_unit)',
         )
-        .eq('purchase_list_id', targetList.id),
+        .eq('list_id', targetList.id),
       auth.supabase
         .from('purchase_lists')
         .select('id, purchase_date, status, total_cost')
         .order('purchase_date', { ascending: false })
         .limit(14),
+      auth.supabase
+        .from('daily_inventory_inputs')
+        .select('id')
+        .eq('stock_date', prevDate)
+        .limit(1),
     ]);
 
     if (itemsResult.error) {
@@ -232,10 +226,16 @@ export async function GET(request: NextRequest) {
         ? Number(targetList.total_cost)
         : computedSubtotal;
 
+    const hasStockInputsForPrevDate = (stockInputsResult.data?.length ?? 0) > 0;
+    const isStockFallbackZero =
+      !hasStockInputsForPrevDate &&
+      rawItems.length > 0 &&
+      rawItems.every((item) => Number(item.remaining_stock) === 0);
+
     const responseData: ShoppingListData = {
       date: targetList.purchase_date,
       totalEstimatedCost,
-      isStockFallbackZero: Boolean(targetList.is_stock_fallback_zero),
+      isStockFallbackZero,
       items: mappedItems,
     };
 

@@ -258,6 +258,11 @@ export type CommodityCategory =
   | 'minyak_tepung'
   | 'sayuran';
 
+export interface CommodityPriceHistoryPoint {
+  date: string;
+  price: number;
+}
+
 export interface CommodityPrice {
   name: string;
   type: 'commodity';
@@ -266,6 +271,7 @@ export interface CommodityPrice {
   price: number | null;
   changePercentage: number | null;
   source: string;
+  priceHistory?: CommodityPriceHistoryPoint[];
 }
 
 export interface FoodTrend {

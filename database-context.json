@@ -1,0 +1,1266 @@
+[
+  {
+    "full_database_context": {
+      "rls_policies": [
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "profiles",
+          "policy_name": "Authenticated full access profiles",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "upload_batches",
+          "policy_name": "Authenticated full access upload_batches",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "menus",
+          "policy_name": "Authenticated full access menus",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "daily_sales",
+          "policy_name": "Authenticated full access daily_sales",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "ingredients",
+          "policy_name": "Authenticated full access ingredients",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "recipe_items",
+          "policy_name": "Authenticated full access recipe_items",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "daily_inventory_inputs",
+          "policy_name": "Authenticated full access daily_inventory_inputs",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "forecast_runs",
+          "policy_name": "Authenticated full access forecast_runs",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "menu_forecasts",
+          "policy_name": "Authenticated full access menu_forecasts",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "purchase_lists",
+          "policy_name": "Authenticated full access purchase_lists",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "purchase_list_items",
+          "policy_name": "Authenticated full access purchase_list_items",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "market_trends",
+          "policy_name": "Authenticated full access market_trends",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        },
+        {
+          "roles": [
+            "authenticated"
+          ],
+          "command": "ALL",
+          "table_name": "executive_summaries",
+          "policy_name": "Authenticated full access executive_summaries",
+          "using_expression": "true",
+          "with_check_expression": "true"
+        }
+      ],
+      "columns_and_relations": [
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "ingredient_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "ingredients",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "input_by",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "profiles",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "stock_date",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "physical_stock",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "notes",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "daily_inventory_inputs",
+          "column_name": "created_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "daily_sales",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "daily_sales",
+          "column_name": "upload_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "upload_batches",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "daily_sales",
+          "column_name": "menu_id",
+          "constraints": [
+            {
+              "type": "UNIQUE",
+              "foreign_table": null,
+              "foreign_column": null
+            },
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "menus",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "daily_sales",
+          "column_name": "sale_date",
+          "constraints": [
+            {
+              "type": "UNIQUE",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "int4",
+          "data_type": "integer",
+          "table_name": "daily_sales",
+          "column_name": "quantity",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "daily_sales",
+          "column_name": "revenue",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "daily_sales",
+          "column_name": "created_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "daily_sales",
+          "column_name": "status",
+          "constraints": [
+            {
+              "type": "UNIQUE",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "'sale'::text"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "daily_sales",
+          "column_name": "refund_reason",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "int8",
+          "data_type": "bigint",
+          "table_name": "executive_summaries",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "executive_summaries",
+          "column_name": "run_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "forecast_runs",
+              "foreign_column": "id"
+            },
+            {
+              "type": "UNIQUE",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "executive_summaries",
+          "column_name": "summary_date",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "executive_summaries",
+          "column_name": "headline",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "executive_summaries",
+          "column_name": "content",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "executive_summaries",
+          "column_name": "summary_text",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "jsonb",
+          "data_type": "jsonb",
+          "table_name": "executive_summaries",
+          "column_name": "action_items",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "jsonb",
+          "data_type": "jsonb",
+          "table_name": "executive_summaries",
+          "column_name": "payload",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "executive_summaries",
+          "column_name": "created_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "forecast_runs",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "forecast_runs",
+          "column_name": "history_start_date",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "int4",
+          "data_type": "integer",
+          "table_name": "forecast_runs",
+          "column_name": "horizon_days",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "7"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "forecast_runs",
+          "column_name": "model_used",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "forecast_runs",
+          "column_name": "status",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "forecast_runs",
+          "column_name": "generated_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "ingredients",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "ingredients",
+          "column_name": "name",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "ingredients",
+          "column_name": "category",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "ingredients",
+          "column_name": "base_unit",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "ingredients",
+          "column_name": "purchase_unit",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "ingredients",
+          "column_name": "conversion_factor",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "1"
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "ingredients",
+          "column_name": "grams_per_unit",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "ingredients",
+          "column_name": "estimated_price",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "ingredients",
+          "column_name": "min_stock_gram",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "int8",
+          "data_type": "bigint",
+          "table_name": "market_trends",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "market_trends",
+          "column_name": "kind",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "market_trends",
+          "column_name": "type",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "market_trends",
+          "column_name": "item",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "market_trends",
+          "column_name": "name",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "market_trends",
+          "column_name": "trend_date",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "market_trends",
+          "column_name": "region",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "market_trends",
+          "column_name": "price",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "market_trends",
+          "column_name": "change_pct",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "market_trends",
+          "column_name": "source",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "jsonb",
+          "data_type": "jsonb",
+          "table_name": "market_trends",
+          "column_name": "payload",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "market_trends",
+          "column_name": "created_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "menu_forecasts",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "menu_forecasts",
+          "column_name": "run_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "forecast_runs",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "menu_forecasts",
+          "column_name": "menu_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "menus",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "menu_forecasts",
+          "column_name": "target_date",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "menu_forecasts",
+          "column_name": "predicted_quantity",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "menu_forecasts",
+          "column_name": "lower_bound",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "menu_forecasts",
+          "column_name": "upper_bound",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "menu_forecasts",
+          "column_name": "estimated_revenue",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "menus",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "menus",
+          "column_name": "code",
+          "constraints": [
+            {
+              "type": "UNIQUE",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "menus",
+          "column_name": "name",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "menus",
+          "column_name": "category",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "menus",
+          "column_name": "price",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "bool",
+          "data_type": "boolean",
+          "table_name": "menus",
+          "column_name": "is_active",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "true"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "profiles",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            },
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "profiles",
+          "column_name": "full_name",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "profiles",
+          "column_name": "email",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "profiles",
+          "column_name": "phone",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "profiles",
+          "column_name": "avatar_url",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "profiles",
+          "column_name": "role",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "'kitchen_staff'::text"
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "profiles",
+          "column_name": "created_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "purchase_list_items",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "purchase_list_items",
+          "column_name": "list_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "purchase_lists",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "purchase_list_items",
+          "column_name": "ingredient_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "ingredients",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "purchase_list_items",
+          "column_name": "gross_requirement",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "purchase_list_items",
+          "column_name": "remaining_stock",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "purchase_list_items",
+          "column_name": "net_requirement",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "purchase_list_items",
+          "column_name": "purchase_quantity",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "purchase_list_items",
+          "column_name": "purchase_unit",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "purchase_list_items",
+          "column_name": "estimated_subtotal",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "bool",
+          "data_type": "boolean",
+          "table_name": "purchase_list_items",
+          "column_name": "is_bought",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "false"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "purchase_lists",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "purchase_lists",
+          "column_name": "run_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "forecast_runs",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "date",
+          "data_type": "date",
+          "table_name": "purchase_lists",
+          "column_name": "purchase_date",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "purchase_lists",
+          "column_name": "total_cost",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "purchase_lists",
+          "column_name": "status",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "'draft'::text"
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "purchase_lists",
+          "column_name": "created_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "recipe_items",
+          "column_name": "menu_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "menus",
+              "foreign_column": "id"
+            },
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "recipe_items",
+          "column_name": "ingredient_id",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "ingredients",
+              "foreign_column": "id"
+            },
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "numeric",
+          "data_type": "numeric",
+          "table_name": "recipe_items",
+          "column_name": "quantity_per_portion",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "recipe_items",
+          "column_name": "unit",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "upload_batches",
+          "column_name": "id",
+          "constraints": [
+            {
+              "type": "PRIMARY KEY",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": "gen_random_uuid()"
+        },
+        {
+          "udt_name": "uuid",
+          "data_type": "uuid",
+          "table_name": "upload_batches",
+          "column_name": "uploaded_by",
+          "constraints": [
+            {
+              "type": "FOREIGN KEY",
+              "foreign_table": "profiles",
+              "foreign_column": "id"
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "upload_batches",
+          "column_name": "file_name",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "upload_batches",
+          "column_name": "file_hash",
+          "constraints": [
+            {
+              "type": "UNIQUE",
+              "foreign_table": null,
+              "foreign_column": null
+            }
+          ],
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "upload_batches",
+          "column_name": "format",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "upload_batches",
+          "column_name": "validation_status",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": null
+        },
+        {
+          "udt_name": "text",
+          "data_type": "text",
+          "table_name": "upload_batches",
+          "column_name": "validation_message",
+          "constraints": null,
+          "is_nullable": "YES",
+          "column_default": null
+        },
+        {
+          "udt_name": "int4",
+          "data_type": "integer",
+          "table_name": "upload_batches",
+          "column_name": "total_rows",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "int4",
+          "data_type": "integer",
+          "table_name": "upload_batches",
+          "column_name": "error_rows",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "0"
+        },
+        {
+          "udt_name": "timestamptz",
+          "data_type": "timestamp with time zone",
+          "table_name": "upload_batches",
+          "column_name": "uploaded_at",
+          "constraints": null,
+          "is_nullable": "NO",
+          "column_default": "now()"
+        }
+      ]
+    }
+  }
+]

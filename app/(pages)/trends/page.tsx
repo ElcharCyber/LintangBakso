@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,6 +11,15 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -314,14 +323,85 @@ const loadTrends = useCallback(async () => {
                             </span>
                           </div>
 
-                          <div className="radar-chart-placeholder">
-                            <TrendingUp size={30} />
-                            <h3>Grafik riwayat harga</h3>
-                            <p>
-                              Data historis harga 7 hari belum tersedia
-                              pada respons API.
-                            </p>
-                          </div>
+                          {(selectedCommodity.priceHistory?.length ?? 0) >= 2 ? (
+                            <div
+                              style={{
+                                width: '100%',
+                                height: 190,
+                                marginTop: 12,
+                              }}
+                            >
+                              <ResponsiveContainer width="100%" height="100%">
+                                <LineChart
+                                  data={(selectedCommodity.priceHistory ?? []).map(
+                                    (point) => ({
+                                      ...point,
+                                      label: new Intl.DateTimeFormat('id-ID', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        timeZone: 'Asia/Jakarta',
+                                      }).format(
+                                        new Date(
+                                          `${point.date.slice(0, 10)}T00:00:00+07:00`,
+                                        ),
+                                      ),
+                                    }),
+                                  )}
+                                  margin={{
+                                    top: 10,
+                                    right: 16,
+                                    left: 8,
+                                    bottom: 4,
+                                  }}
+                                >
+                                  <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    vertical={false}
+                                  />
+                                  <XAxis
+                                    dataKey="label"
+                                    tickLine={false}
+                                    axisLine={false}
+                                    tick={{ fontSize: 12, fill: '#43544a' }}
+                                  />
+                                  <YAxis
+                                    tickFormatter={(value) =>
+                                      `${Math.round(Number(value) / 1000)} rb`
+                                    }
+                                    tickLine={false}
+                                    axisLine={false}
+                                    width={58}
+                                    tick={{ fontSize: 12, fill: '#43544a' }}
+                                  />
+                                  <Tooltip
+                                    formatter={(value) => [
+                                      formatRupiah(Number(value)),
+                                      'Harga',
+                                    ]}
+                                  />
+                                  <Line
+                                    type="monotone"
+                                    dataKey="price"
+                                    stroke="#087b4b"
+                                    strokeWidth={2.5}
+                                    dot={{ r: 3.5, fill: '#087b4b' }}
+                                    activeDot={{ r: 5 }}
+                                  />
+                                </LineChart>
+                              </ResponsiveContainer>
+                            </div>
+                          ) : (
+                            <div className="radar-chart-placeholder">
+                              <TrendingUp size={30} />
+                              <h3>Grafik riwayat harga</h3>
+                              <p>
+                                {(selectedCommodity.priceHistory?.length ?? 0) ===
+                                1
+                                  ? 'Baru tersedia 1 titik data historis. Grafik tren akan muncul setelah minimal 2 hari pencatatan harga.'
+                                  : 'Data historis harga 7 hari belum tersedia pada database.'}
+                              </p>
+                            </div>
+                          )}
 
                           <div className="radar-price-meta">
                             <span>

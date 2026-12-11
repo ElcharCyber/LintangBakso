@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import type {
   CommodityPrice,
+  CommodityPriceHistoryPoint,
   ExecutiveSummary,
   FoodTrend,
   MarketTrendsData,
@@ -230,25 +231,29 @@ export async function fetchMarketTrendsFromAIService(): Promise<ExternalAIServic
 }
 
 type MarketTrendDbRow = {
-  id: string;
-  name: string;
-  type?: string | null;
+  id: number;
   kind?: string | null;
+  type?: string | null;
+  item?: string | null;
+  name: string | null;
   trend_date: string;
-  region?: string | null;
+  region: string;
   price?: number | null;
   change_pct?: number | null;
   source?: string | null;
-  payload?: Json | null;
+  payload: Json;
   created_at: string;
 };
 
 type ExecutiveSummaryDbRow = {
-  id: string;
+  id: number;
   run_id?: string | null;
-  headline: string;
-  content: string;
-  action_items: string[] | Json;
+  summary_date: string;
+  headline: string | null;
+  content: string | null;
+  summary_text?: string | null;
+  action_items: Json;
+  payload: Json;
   created_at: string;
 };
 
@@ -667,20 +672,24 @@ export async function persistMarketTrends(
 ): Promise<{ error: string | null }> {
   const rows: Database['public']['Tables']['market_trends']['Insert'][] = [
     ...commodities.map((item) => ({
+      kind: 'price',
+      type: 'commodity',
+      item: item.name,
       name: item.name,
-      type: 'commodity' as const,
       trend_date: item.date || trendDate,
-      region: item.region ?? null,
+      region: item.region?.trim() || 'Surabaya',
       price: item.price,
       change_pct: item.changePercentage,
       source: item.source ?? null,
-      payload: null,
+      payload: {},
     })),
     ...foodTrends.map((item) => ({
+      kind: 'trend',
+      type: 'food_trend',
+      item: item.name,
       name: item.name,
-      type: 'food_trend' as const,
       trend_date: item.date || trendDate,
-      region: null,
+      region: 'Indonesia',
       price: null,
       change_pct: null,
       source: 'Gemini AI',
@@ -707,6 +716,128 @@ export interface CachedTrendsResult {
   latestCreatedAt: string | null;
 }
 
+function buildCommodityHistoryMap(
+  trendRows: MarketTrendDbRow[],
+): Map<string, CommodityPriceHistoryPoint[]> {
+  const byCommodityAndDate = new Map<string, Map<string, number>>();
+
+  for (const row of trendRows) {
+    const isCommodity = row.type === 'commodity' || row.kind === 'price';
+    if (!isCommodity) continue;
+
+    const rawName = (row.name || row.item || '').trim();
+    if (!rawName) continue;
+    if (row.price === null || row.price === undefined) continue;
+
+    const numericPrice = Number(row.price);
+    if (!Number.isFinite(numericPrice)) continue;
+
+    const key = rawName.toLowerCase();
+    const dateKey = row.trend_date.slice(0, 10);
+
+    let dateMap = byCommodityAndDate.get(key);
+    if (!dateMap) {
+      dateMap = new Map<string, number>();
+      byCommodityAndDate.set(key, dateMap);
+    }
+
+    // trendRows terurut terbaru lebih dulu, sehingga nilai pertama untuk tanggal tsb dipertahankan.
+    if (!dateMap.has(dateKey)) {
+      dateMap.set(dateKey, numericPrice);
+    }
+  }
+
+  const historyMap = new Map<string, CommodityPriceHistoryPoint[]>();
+
+  for (const [key, dateMap] of byCommodityAndDate.entries()) {
+    const points = Array.from(dateMap.entries())
+      .map(([date, price]) => ({ date, price }))
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-7);
+
+    historyMap.set(key, points);
+  }
+
+  return historyMap;
+}
+
+export async function attachCommodityPriceHistory(
+  supabase: AnySupabaseClient,
+  commodities: CommodityPrice[],
+): Promise<CommodityPrice[]> {
+  if (commodities.length === 0) return commodities;
+
+  const { data, error } = await supabase
+    .from('market_trends')
+    .select('*')
+    .order('trend_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (error || !data) {
+    return commodities;
+  }
+
+  const historyMap = buildCommodityHistoryMap(
+    data as unknown as MarketTrendDbRow[],
+  );
+
+  return commodities.map((item) => {
+    const points = historyMap.get(item.name.trim().toLowerCase());
+    if (!points || points.length === 0) return item;
+    return {
+      ...item,
+      priceHistory: points,
+    };
+  });
+}
+
+function extractSummaryFromRow(summaryRow: ExecutiveSummaryDbRow): ExecutiveSummary {
+  const payloadObj =
+    summaryRow.payload &&
+    typeof summaryRow.payload === 'object' &&
+    !Array.isArray(summaryRow.payload)
+      ? (summaryRow.payload as Record<string, unknown>)
+      : {};
+
+  const rawActionItems = Array.isArray(summaryRow.action_items)
+    ? summaryRow.action_items
+    : Array.isArray(payloadObj.actionItems)
+      ? payloadObj.actionItems
+      : Array.isArray(payloadObj.rekomendasi)
+        ? payloadObj.rekomendasi.map((rec) =>
+            rec && typeof rec === 'object' && !Array.isArray(rec)
+              ? (rec as Record<string, unknown>).aksi
+              : rec,
+          )
+        : [];
+
+  const actionItems = rawActionItems.filter(
+    (item): item is string => typeof item === 'string' && item.trim().length > 0,
+  );
+
+  const headline =
+    (typeof summaryRow.headline === 'string' && summaryRow.headline.trim()) ||
+    (typeof payloadObj.headline === 'string' && payloadObj.headline.trim()) ||
+    'Ringkasan Eksekutif AI';
+
+  const content =
+    (typeof summaryRow.content === 'string' && summaryRow.content.trim()) ||
+    (typeof summaryRow.summary_text === 'string' &&
+      summaryRow.summary_text.trim()) ||
+    (typeof payloadObj.content === 'string' && payloadObj.content.trim()) ||
+    (typeof payloadObj.ringkasan_eksekutif === 'string' &&
+      payloadObj.ringkasan_eksekutif.trim()) ||
+    '';
+
+  return {
+    headline,
+    content,
+    actionItems,
+    generatedAt: summaryRow.created_at,
+  };
+}
+
 export async function readCachedTrendsAndSummary(
   supabase: AnySupabaseClient,
 ): Promise<{ ok: true; result: CachedTrendsResult } | { ok: false; error: string }> {
@@ -716,7 +847,7 @@ export async function readCachedTrendsAndSummary(
       .select('*')
       .order('trend_date', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(40),
+      .limit(200),
     supabase
       .from('executive_summaries')
       .select('*')
@@ -735,6 +866,7 @@ export async function readCachedTrendsAndSummary(
 
   const trendRows = (trendsResponse.data ?? []) as unknown as MarketTrendDbRow[];
   const summaryRow = summaryResponse.data as unknown as ExecutiveSummaryDbRow | null;
+  const historyMap = buildCommodityHistoryMap(trendRows);
 
   const commodities: CommodityPrice[] = [];
   const seenCommodities = new Set<string>();
@@ -744,14 +876,18 @@ export async function readCachedTrendsAndSummary(
   for (const row of trendRows) {
     const isCommodity = row.type === 'commodity' || row.kind === 'price';
     const isFoodTrend = row.type === 'food_trend' || row.kind === 'trend';
+    const rowName = (row.name || row.item || '').trim();
+    if (!rowName) continue;
 
     if (isCommodity) {
-      const key = row.name.trim().toLowerCase();
+      const key = rowName.toLowerCase();
       if (seenCommodities.has(key)) continue;
       seenCommodities.add(key);
 
+      const priceHistory = historyMap.get(key);
+
       commodities.push({
-        name: row.name,
+        name: rowName,
         type: 'commodity',
         date: row.trend_date,
         region: row.region ?? 'Surabaya',
@@ -761,9 +897,10 @@ export async function readCachedTrendsAndSummary(
             ? Number(row.change_pct)
             : null,
         source: row.source ?? 'Cache Database',
+        ...(priceHistory && priceHistory.length > 0 ? { priceHistory } : {}),
       });
     } else if (isFoodTrend) {
-      const key = row.name.trim().toLowerCase();
+      const key = rowName.toLowerCase();
       if (seenFoodTrends.has(key)) continue;
       seenFoodTrends.add(key);
 
@@ -773,7 +910,7 @@ export async function readCachedTrendsAndSummary(
           : {};
 
       foodTrends.push({
-        name: row.name,
+        name: rowName,
         type: 'food_trend',
         date: row.trend_date,
         payload: {
@@ -791,25 +928,14 @@ export async function readCachedTrendsAndSummary(
     }
   }
 
-  const actionItems: string[] = Array.isArray(summaryRow?.action_items)
-    ? (summaryRow.action_items as unknown[]).filter(
-      (item): item is string => typeof item === 'string',
-    )
-    : [];
-
   const executiveSummary: ExecutiveSummary = summaryRow
-    ? {
-      headline: summaryRow.headline,
-      content: summaryRow.content,
-      actionItems,
-      generatedAt: summaryRow.created_at,
-    }
+    ? extractSummaryFromRow(summaryRow)
     : {
-      headline: 'Ringkasan AI belum tersedia',
-      content:
-        'Belum ada ringkasan eksekutif yang tersimpan. Jalankan pembaruan tren atau proses harian terlebih dahulu.',
-      actionItems: [],
-    };
+        headline: 'Ringkasan AI belum tersedia',
+        content:
+          'Belum ada ringkasan eksekutif yang tersimpan. Jalankan pembaruan tren atau proses harian terlebih dahulu.',
+        actionItems: [],
+      };
 
   const timestamps = [
     trendRows[0]?.created_at,
