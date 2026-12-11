@@ -106,7 +106,7 @@ async function cleanupTargetDateRecords(
     const { error: delItemsErr } = await supabase
       .from('purchase_list_items')
       .delete()
-      .in('purchase_list_id', purchaseListIds);
+      .in('list_id', purchaseListIds);
     if (delItemsErr) {
       throw new Error(
         `Gagal membersihkan purchase_list_items lama: ${delItemsErr.message}`,
@@ -234,9 +234,11 @@ async function runForecastingStage(
   const { data: createdRun, error: runInsertError } = await supabase
     .from('forecast_runs')
     .insert({
+      history_start_date: historyStartDate,
       generated_at: new Date().toISOString(),
       model_used: modelUsed,
       horizon_days: 7,
+      status: 'completed',
     })
     .select('id')
     .single();
@@ -478,15 +480,27 @@ export async function runDailyProcessing(
       summaryPayload = buildDeterministicExecutiveSummary(summaryContext);
     }
 
+    const summaryRowPayload = {
+      summary_date: targetDate,
+      headline: summaryPayload.headline,
+      content: summaryPayload.content,
+      summary_text: summaryPayload.content,
+      action_items: summaryPayload.actionItems,
+      payload: {
+        headline: summaryPayload.headline,
+        content: summaryPayload.content,
+        actionItems: summaryPayload.actionItems,
+        generatedAt: summaryPayload.generatedAt ?? new Date().toISOString(),
+      },
+    };
+
     if (forecastOutput?.runId) {
       const { error: upsertError } = await supabase
         .from('executive_summaries')
         .upsert(
           {
             run_id: forecastOutput.runId,
-            headline: summaryPayload.headline,
-            content: summaryPayload.content,
-            action_items: summaryPayload.actionItems,
+            ...summaryRowPayload,
           },
           { onConflict: 'run_id' },
         );
@@ -497,11 +511,7 @@ export async function runDailyProcessing(
     } else {
       const { error: insertError } = await supabase
         .from('executive_summaries')
-        .insert({
-          headline: summaryPayload.headline,
-          content: summaryPayload.content,
-          action_items: summaryPayload.actionItems,
-        });
+        .insert(summaryRowPayload);
 
       if (insertError) {
         throw new Error(insertError.message);

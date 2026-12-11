@@ -60,7 +60,7 @@ export async function login(payload: LoginPayload): Promise<User> {
   return {
     id: profile.id,
     name: profile.full_name,
-    email: profile.email,
+    email: profile.email ?? data.user.email ?? payload.email,
     phone: profile.phone,
     avatarUrl: profile.avatar_url,
     role: profile.role,
@@ -110,7 +110,7 @@ export async function getCurrentUser(): Promise<User | null> {
   return {
     id: profile.id,
     name: profile.full_name,
-    email: profile.email,
+    email: profile.email ?? authData.user.email ?? '',
     phone: profile.phone,
     avatarUrl: profile.avatar_url,
     role: profile.role,

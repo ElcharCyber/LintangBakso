@@ -57,9 +57,8 @@ export async function GET(request: NextRequest) {
     let ingredientsQuery = auth.supabase
       .from('ingredients')
       .select(
-        'id, name, category, min_stock_gram, base_unit, purchase_unit, conversion_factor, estimated_price, is_active',
+        'id, name, category, min_stock_gram, base_unit, purchase_unit, conversion_factor, estimated_price',
       )
-      .eq('is_active', true)
       .order('name', { ascending: true });
 
     if (category) {
@@ -117,7 +116,7 @@ export async function GET(request: NextRequest) {
         return {
           id: ingredient.id,
           name: ingredient.name,
-          category: ingredient.category,
+          category: ingredient.category ?? 'lainnya',
           currentStock,
           minimumStock,
           unitStock: ingredient.base_unit,

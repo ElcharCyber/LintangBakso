@@ -35,9 +35,8 @@ export async function generateShoppingListForDate({
     supabase
       .from('ingredients')
       .select(
-        'id, name, conversion_factor, purchase_unit, estimated_price, is_active',
-      )
-      .eq('is_active', true),
+        'id, name, conversion_factor, purchase_unit, estimated_price',
+      ),
     supabase
       .from('recipe_items')
       .select('menu_id, ingredient_id, quantity_per_portion'),
@@ -173,7 +172,7 @@ export async function generateShoppingListForDate({
     totalCost += estimatedSubtotal;
 
     itemRows.push({
-      purchase_list_id: '', // diisi setelah header purchase_lists dibuat
+      list_id: '', // diisi setelah header purchase_lists dibuat
       ingredient_id: ingredientId,
       gross_requirement: grossRequirement,
       remaining_stock: remainingStock,
@@ -185,15 +184,32 @@ export async function generateShoppingListForDate({
     });
   }
 
+  let resolvedRunId = runId;
+  if (!resolvedRunId) {
+    const { data: latestRun, error: latestRunError } = await supabase
+      .from('forecast_runs')
+      .select('id')
+      .order('generated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestRunError || !latestRun) {
+      throw new Error(
+        'Gagal menentukan run_id forecast_runs untuk menyimpan daftar belanja.',
+      );
+    }
+
+    resolvedRunId = latestRun.id;
+  }
+
   // 4. Simpan ke purchase_lists dan purchase_list_items
   const { data: createdList, error: listInsertError } = await supabase
     .from('purchase_lists')
     .insert({
-      run_id: runId,
+      run_id: resolvedRunId,
       purchase_date: targetDate,
       total_cost: totalCost,
       status: 'draft',
-      is_stock_fallback_zero: isStockFallbackZero,
     })
     .select('id')
     .single();
@@ -207,7 +223,7 @@ export async function generateShoppingListForDate({
   if (itemRows.length > 0) {
     const payload = itemRows.map((row) => ({
       ...row,
-      purchase_list_id: createdList.id,
+      list_id: createdList.id,
     }));
 
     const { error: itemsInsertError } = await supabase
