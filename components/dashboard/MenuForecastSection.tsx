@@ -55,7 +55,14 @@ export default function MenuForecastSection({
 
     const grouped = new Map<string, MenuForecastItem>();
 
-    data.forecasts.forEach((day) => {
+    const selectedDays =
+      period === 'today'
+        ? data.forecasts.slice(0, 1)
+        : period === '7days'
+          ? data.forecasts.slice(0, 7)
+          : data.forecasts;
+
+    selectedDays.forEach((day) => {
       day.items.forEach((item) => {
         const existing = grouped.get(item.menuId);
 
@@ -80,7 +87,7 @@ export default function MenuForecastSection({
     return Array.from(grouped.values()).sort(
       (a, b) => b.predictedQuantity - a.predictedQuantity,
     );
-  }, [data]);
+  }, [data, period]);
 
   const hasData = menuItems.length > 0;
 
@@ -92,7 +99,14 @@ export default function MenuForecastSection({
       timeZone: 'Asia/Jakarta',
     }).format(new Date(`${date.slice(0, 10)}T00:00:00+07:00`));
 
-  const forecastDates = data?.forecasts
+  const selectedForecasts =
+    period === 'today'
+      ? data?.forecasts.slice(0, 1)
+      : period === '7days'
+        ? data?.forecasts.slice(0, 7)
+        : data?.forecasts;
+
+  const forecastDates = (selectedForecasts ?? [])
     .map((item) => item.date)
     .filter(Boolean)
     .sort();
@@ -141,7 +155,12 @@ export default function MenuForecastSection({
         <CalendarDays size={17} />
 
         <span>
-          Periode proyeksi: {data?.periodDays ?? 7} hari
+          Periode proyeksi:{' '}
+          {period === 'today'
+            ? '1 hari'
+            : period === '7days'
+              ? '7 hari'
+              : `${data?.periodDays ?? 30} hari`}
           {firstDate && lastDate
             ? ` (${formatDate(firstDate)} – ${formatDate(lastDate)})`
             : ' ke depan'}

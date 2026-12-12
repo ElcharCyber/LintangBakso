@@ -1,21 +1,16 @@
-import type { InventoryItem, StockStatusLevel } from '@/lib/types';
+import type { InventoryItem } from '@/lib/types';
 import { INGREDIENT_CATEGORIES } from '@/lib/constants';
+import { formatCurrency } from '@/lib/utils';
 
 interface StockTableProps {
   ingredients: InventoryItem[];
 }
 
-const STATUS_STYLES: Record<StockStatusLevel, string> = {
-  aman: 'safe',
-  menipis: 'warning',
-  habis: 'danger',
-};
-
-const STATUS_LABELS: Record<StockStatusLevel, string> = {
+const OPERATIONAL_STATUS_LABELS = {
   aman: 'Aman',
-  menipis: 'Menipis',
-  habis: 'Habis',
-};
+  dipersiapkan: 'Dipersiapkan',
+  darurat: 'Darurat',
+} as const;
 
 export default function StockTable({
   ingredients,
@@ -37,6 +32,10 @@ export default function StockTable({
               <th>Stok Minimum</th>
               <th>Satuan</th>
               <th>Status</th>
+              <th className="text-right">Kebutuhan Demand</th>
+              <th className="text-right">Jumlah Belanja</th>
+              <th className="text-right">Perkiraan Biaya</th>
+              <th>Status Belanja</th>
             </tr>
           </thead>
 
@@ -48,6 +47,22 @@ export default function StockTable({
                     (category) =>
                       category.value === ingredient.category,
                   )?.label ?? ingredient.category;
+                const purchaseQuantity = Math.max(
+                  0,
+                  ingredient.minimumStock - ingredient.currentStock,
+                );
+                const estimatedCost =
+                  ingredient.costPerUnitPurchase !== null
+                    ? purchaseQuantity *
+                      ingredient.costPerUnitPurchase
+                    : null;
+                const operationalStatus =
+                  ingredient.operationalStatus ??
+                  (ingredient.status === 'menipis'
+                    ? 'dipersiapkan'
+                    : ingredient.status === 'habis'
+                      ? 'darurat'
+                      : 'aman');
 
                 return (
                   <tr key={ingredient.id}>
@@ -64,9 +79,44 @@ export default function StockTable({
                     <td>{ingredient.unitStock}</td>
                     <td>
                       <span
-                        className={`inventory-status-badge ${STATUS_STYLES[ingredient.status]}`}
+                        className={`inventory-status-badge ${
+                          operationalStatus === 'aman'
+                            ? 'safe'
+                            : operationalStatus === 'dipersiapkan'
+                              ? 'warning'
+                              : 'danger'
+                        }`}
                       >
-                        {STATUS_LABELS[ingredient.status]}
+                        {operationalStatus === 'aman' &&
+                        (ingredient.demandRequirement ?? 0) <= 0
+                          ? 'Aman: Tidak ada'
+                          : OPERATIONAL_STATUS_LABELS[operationalStatus]}
+                      </span>
+                    </td>
+                    <td className="text-right">
+                      {(ingredient.demandRequirement ?? 0).toLocaleString(
+                        'id-ID',
+                      )}{' '}
+                      {ingredient.unitStock}
+                    </td>
+                    <td className="text-right">
+                      {purchaseQuantity.toLocaleString('id-ID')}{' '}
+                      {ingredient.unitPurchase}
+                    </td>
+                    <td className="text-right">
+                      {estimatedCost !== null
+                        ? formatCurrency(estimatedCost)
+                        : '-'}
+                    </td>
+                    <td>
+                      <span
+                        className={`inventory-status-badge ${
+                          purchaseQuantity > 0 ? 'warning' : 'safe'
+                        }`}
+                      >
+                        {purchaseQuantity > 0
+                          ? 'Perlu Belanja'
+                          : 'Cukup'}
                       </span>
                     </td>
                   </tr>
@@ -74,7 +124,7 @@ export default function StockTable({
               })
             ) : (
               <tr>
-                <td colSpan={6} className="inventory-table-empty">
+                <td colSpan={10} className="inventory-table-empty">
                   Belum ada data bahan baku.
                 </td>
               </tr>

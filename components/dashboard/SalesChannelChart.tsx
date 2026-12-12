@@ -1,6 +1,31 @@
 ﻿'use client';
 
-export default function SalesChannelChart() {
+import type { SalesData } from '@/lib/types';
+
+interface SalesChannelChartProps {
+  data: SalesData | null;
+  loading: boolean;
+}
+
+export default function SalesChannelChart({
+  data,
+  loading,
+}: SalesChannelChartProps) {
+  const channelCounts = new Map<string, number>();
+
+  for (const sale of data?.sales ?? []) {
+    if (!sale.salesChannel) continue;
+    channelCounts.set(
+      sale.salesChannel,
+      (channelCounts.get(sale.salesChannel) ?? 0) + 1,
+    );
+  }
+
+  const channels = Array.from(channelCounts.entries()).sort(
+    (a, b) => b[1] - a[1],
+  );
+  const total = channels.reduce((sum, [, count]) => sum + count, 0);
+
   return (
     <section className="dashboard-card">
       <div className="category-chart-header">
@@ -15,17 +40,28 @@ export default function SalesChannelChart() {
         </div>
 
         <span className="dashboard-badge">
-          Belum Terintegrasi
+          {loading
+            ? 'Memuat Data'
+            : total > 0
+              ? 'Data Aktual'
+              : 'Belum Tersedia'}
         </span>
       </div>
 
       <div className="category-chart-plot">
-        <div className="dashboard-empty">
-          <p>Data saluran penjualan belum tersedia.</p>
-          <p>
-            Menunggu dukungan informasi kanal penjualan dari Backend.
-          </p>
-        </div>
+        {total > 0 ? (
+          <div className="dashboard-empty">
+            {channels.map(([channel, count]) => (
+              <p key={channel}>
+                {channel}: {count} transaksi
+              </p>
+            ))}
+          </div>
+        ) : (
+          <div className="dashboard-empty">
+            <p>Data saluran penjualan belum tersedia.</p>
+          </div>
+        )}
 
         <div className="category-chart-center">
           <span className="category-chart-center-label">
@@ -33,21 +69,21 @@ export default function SalesChannelChart() {
           </span>
 
           <span className="category-chart-center-value">
-            —
+            {total || '—'}
           </span>
         </div>
       </div>
 
       <div className="category-chart-legend">
-        <div className="category-chart-legend-row">
-          <span className="dashboard-chart-label">
-            Saluran penjualan
-          </span>
-
-          <span className="category-chart-legend-value">
-            Belum tersedia
-          </span>
-        </div>
+        {channels.map(([channel, count]) => (
+          <div
+            key={channel}
+            className="category-chart-legend-row"
+          >
+            <span className="dashboard-chart-label">{channel}</span>
+            <span className="category-chart-legend-value">{count}</span>
+          </div>
+        ))}
       </div>
     </section>
   );

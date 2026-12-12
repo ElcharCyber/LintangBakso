@@ -2,7 +2,6 @@
   Banknote,
   Receipt,
   Star,
-  TriangleAlert,
 } from 'lucide-react';
 
 import type { SalesData } from '@/lib/types';
@@ -60,12 +59,6 @@ export default function SalesSummary({
         : 'Belum ada data menu',
       icon: Star,
     },
-    {
-      title: 'Akurasi Proyeksi',
-      value: '—',
-      description: 'Menunggu data evaluasi model',
-      icon: TriangleAlert,
-    },
   ];
 
   return (
@@ -87,7 +80,7 @@ export default function SalesSummary({
             </p>
 
             <h3 className="sales-summary-value">
-              {loading && !data && item.title !== 'Akurasi Proyeksi' ? (
+              {loading && !data ? (
                 <span
                   className="dashboard-skeleton dashboard-skeleton--value"
                   aria-label="Memuat data"
@@ -98,7 +91,7 @@ export default function SalesSummary({
             </h3>
 
             <p className="sales-summary-description">
-              {loading && !data && item.title !== 'Akurasi Proyeksi' ? (
+              {loading && !data ? (
                 <span
                   className="dashboard-skeleton dashboard-skeleton--description"
                   aria-hidden="true"

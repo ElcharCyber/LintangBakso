@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 
 import type { ForecastingData } from '@/lib/types';
+import { MENU_CATEGORIES } from '@/lib/constants';
+import { getMenuCategory } from '@/lib/menu-categories';
 
 interface MenuPreparationTableProps {
   data: ForecastingData | null;
@@ -126,7 +128,11 @@ export default function MenuPreparationTable({
                   </td>
 
                   <td className="menu-preparation-category">
-                    —
+                    {MENU_CATEGORIES.find(
+                      (category) =>
+                        category.value ===
+                        getMenuCategory(item.menuName),
+                    )?.label ?? 'Uncategorized'}
                   </td>
 
                   <td className="menu-preparation-quantity">
@@ -137,7 +143,9 @@ export default function MenuPreparationTable({
 
                   <td>
                     <span className="menu-preparation-row-status">
-                      Perlu disiapkan
+                      {item.predictedQuantity > 0
+                        ? 'Perlu disiapkan'
+                        : 'Aman: Tidak ada'}
                     </span>
                   </td>
                 </tr>

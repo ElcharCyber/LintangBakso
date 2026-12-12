@@ -17,6 +17,7 @@ import DailySalesChart from '@/components/dashboard/DailySalesChart';
 import CategorySalesChart from '@/components/dashboard/CategorySalesChart';
 import PaymentMethodChart from '@/components/dashboard/PaymentMethodChart';
 import SalesChannelChart from '@/components/dashboard/SalesChannelChart';
+import PeakHoursChart from '@/components/dashboard/PeakHoursChart';
 import AIExecutiveSummary from '@/components/dashboard/AIExecutiveSummary';
 import MenuForecastSection from '@/components/dashboard/MenuForecastSection';
 import SmartShoppingSection from '@/components/dashboard/SmartShoppingSection';
@@ -251,7 +252,7 @@ export default function OwnerDashboard() {
     const requestId = ++forecastRequestId.current;
 
     try {
-      const result = await getForecastingWithMeta(7);
+      const result = await getForecastingWithMeta(30);
 
       if (requestId !== forecastRequestId.current) return;
 
@@ -741,8 +742,18 @@ export default function OwnerDashboard() {
               loading={salesLoading}
             />
 
-            <PaymentMethodChart />
-            <SalesChannelChart />
+            <PaymentMethodChart
+              data={filteredSalesData}
+              loading={salesLoading}
+            />
+            <SalesChannelChart
+              data={filteredSalesData}
+              loading={salesLoading}
+            />
+            <PeakHoursChart
+              data={filteredSalesData}
+              loading={salesLoading}
+            />
           </div>
 
           <div className="owner-dashboard-grid owner-dashboard-grid--two">

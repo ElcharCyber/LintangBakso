@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 
 import type { SalesData, MenuCategory } from '@/lib/types';
+import { getMenuCategory } from '@/lib/menu-categories';
 
 interface CategorySalesChartProps {
   data: SalesData | null;
@@ -21,8 +22,25 @@ const categories: {
   color: string;
 }[] = [
   { key: 'bakso', name: 'Bakso', color: '#0A6C44' },
-  { key: 'pelengkap', name: 'Pelengkap', color: '#EAB308' },
+  {
+    key: 'bundle_package',
+    name: 'Bundle Package',
+    color: '#64748B',
+  },
+  { key: 'gorengan', name: 'Gorengan', color: '#F97316' },
+  {
+    key: 'ice_cream_aice',
+    name: 'Ice Cream Aice',
+    color: '#0EA5E9',
+  },
+  { key: 'mie', name: 'Mie', color: '#EAB308' },
   { key: 'minuman', name: 'Minuman', color: '#DC2626' },
+  { key: 'tambahan', name: 'Tambahan', color: '#7C3AED' },
+  {
+    key: 'uncategorized',
+    name: 'Uncategorized',
+    color: '#94A3B8',
+  },
 ];
 
 export default function CategorySalesChart({
@@ -32,7 +50,9 @@ export default function CategorySalesChart({
   const categoryData = categories.map((category) => ({
     ...category,
     value: (data?.sales ?? [])
-      .filter((sale) => sale.category === category.key)
+      .filter(
+        (sale) => getMenuCategory(sale.menuName) === category.key,
+      )
       .reduce((total, sale) => total + sale.revenue, 0),
   }));
 

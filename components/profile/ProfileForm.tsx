@@ -13,11 +13,6 @@ import {
   ShieldCheck,
   ChevronRight,
   Info,
-  History,
-  Clock3,
-  Monitor,
-  ChevronDown,
-  Users,
 } from 'lucide-react';
 import type { User } from '@/lib/types';
 
@@ -27,61 +22,14 @@ interface ProfileFormProps {
   user: User | null;
 }
 
-const activities = [
-  {
-    title: 'Login ke akun',
-    description: 'Pengguna berhasil masuk ke aplikasi Bakso Lintang.',
-    date: '8 Desember 2026',
-    time: '08.30 WIB',
-    icon: LogOut,
-  },
-  {
-    title: 'Membuka halaman Profil',
-    description: 'Pengguna membuka halaman informasi akun.',
-    date: '8 Desember 2026',
-    time: '08.35 WIB',
-    icon: Monitor,
-  },
-  {
-    title: 'Membuka halaman Dashboard',
-    description: 'Pengguna mengakses ringkasan operasional.',
-    date: '7 Desember 2026',
-    time: '16.20 WIB',
-    icon: Monitor,
-  },
-  {
-    title: 'Login ke akun',
-    description: 'Pengguna berhasil masuk ke aplikasi Bakso Lintang.',
-    date: '7 Desember 2026',
-    time: '08.15 WIB',
-    icon: LogOut,
-  },
-  {
-    title: 'Membuka halaman Stok',
-    description: 'Pengguna mengakses informasi persediaan.',
-    date: '6 Desember 2026',
-    time: '13.10 WIB',
-    icon: Monitor,
-  },
-  {
-    title: 'Membuka halaman Proyeksi',
-    description: 'Pengguna mengakses halaman proyeksi penjualan.',
-    date: '6 Desember 2026',
-    time: '10.45 WIB',
-    icon: Monitor,
-  },
-];
-
 export default function ProfileForm({ user }: ProfileFormProps) {
+  void user;
   const router = useRouter();
 
   const [activeSection, setActiveSection] = useState<Section>('guide');
   const [activeDialog, setActiveDialog] = useState<string | null>(null);
-  const [showAllActivities, setShowAllActivities] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
-
-  const isOwner = user?.role === 'owner';
 
   // Urutan menu: Ubah Email, Ubah Password, Pengelolaan Akun Staff,
   // Keluar dari Akun, Hapus Akun.
@@ -100,17 +48,6 @@ export default function ProfileForm({ user }: ProfileFormProps) {
       action: 'password',
       href: undefined as string | undefined,
     },
-    ...(isOwner
-      ? [
-          {
-            title: 'Pengelolaan Akun Staff',
-            description: 'Kelola akun dan akses Kitchen Staff',
-            icon: Users,
-            action: 'staff',
-            href: '/profile/staff' as string | undefined,
-          },
-        ]
-      : []),
     {
       title: 'Keluar dari Akun',
       description: 'Akhiri sesi penggunaan akun',
@@ -126,10 +63,6 @@ export default function ProfileForm({ user }: ProfileFormProps) {
       href: undefined as string | undefined,
     },
   ];
-
-  const visibleActivities = showAllActivities
-    ? activities
-    : activities.slice(0, 3);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -227,73 +160,6 @@ export default function ProfileForm({ user }: ProfileFormProps) {
             </article>
           </div>
 
-          <div className="profile-activity-section">
-            <div className="profile-activity-heading">
-              <div>
-                <h2>
-                  <History size={21} />
-                  Riwayat Aktivitas Akun
-                </h2>
-                <p>Daftar aktivitas penggunaan akun.</p>
-              </div>
-
-              <span className="profile-activity-count">
-                {activities.length} Aktivitas
-              </span>
-            </div>
-
-            <div className="profile-activity-notice">
-              <Info size={16} />
-              <span>
-                Data berikut merupakan simulasi tampilan, belum berasal dari
-                catatan aktivitas database.
-              </span>
-            </div>
-
-            <div className="profile-activity-list">
-              {visibleActivities.map((activity, index) => {
-                const Icon = activity.icon;
-
-                return (
-                  <article
-                    className="profile-activity-item"
-                    key={`${activity.title}-${activity.date}-${activity.time}-${index}`}
-                  >
-                    <div className="profile-activity-icon">
-                      <Icon size={19} />
-                    </div>
-
-                    <div className="profile-activity-info">
-                      <strong>{activity.title}</strong>
-                      <p>{activity.description}</p>
-                      <span>
-                        <Clock3 size={13} />
-                        {activity.date} · {activity.time}
-                      </span>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            {activities.length > 3 && (
-              <button
-                type="button"
-                className="profile-activity-toggle"
-                onClick={() =>
-                  setShowAllActivities((previous) => !previous)
-                }
-              >
-                {showAllActivities
-                  ? 'Tampilkan Lebih Sedikit'
-                  : 'Lihat Semua'}
-                <ChevronDown
-                  size={17}
-                  className={showAllActivities ? 'rotated' : ''}
-                />
-              </button>
-            )}
-          </div>
         </div>
       )}
 

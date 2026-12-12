@@ -6,6 +6,8 @@ import {
   useEffect,
   useState,
 } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -23,6 +25,7 @@ function SalesUploadDetailContent({
 }: {
   params: Promise<{ batchId: string }>;
 }) {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [batchId, setBatchId] = useState('');
   const [detail, setDetail] =
@@ -88,6 +91,7 @@ function SalesUploadDetailContent({
         <Header
           title="Rincian Upload CSV"
           description="Periksa dan edit data penjualan yang sudah diupload."
+          onBack={() => router.push('/sales')}
           onMenuClick={() =>
             setSidebarOpen((previous) => !previous)
           }
@@ -112,6 +116,15 @@ function SalesUploadDetailContent({
               Batch ID: {batchId}
             </p>
           )}
+
+          <button
+            type="button"
+            className="sales-upload-detail-back"
+            onClick={() => router.push('/sales')}
+          >
+            <ArrowLeft size={16} />
+            Back
+          </button>
         </div>
       </main>
     </div>

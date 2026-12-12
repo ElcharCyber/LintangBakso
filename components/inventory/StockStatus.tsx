@@ -1,23 +1,22 @@
-import type { InventoryItem, StockStatusLevel } from '@/lib/types';
-import { STOCK_STATUS } from '@/lib/constants';
+import type { InventoryItem } from '@/lib/types';
 
 interface StockStatusProps {
   ingredients: InventoryItem[];
 }
 
 const STATUS_STYLES: Record<
-  StockStatusLevel,
+  'aman' | 'dipersiapkan' | 'darurat',
   { color: string; indicator: string }
 > = {
   aman: {
     color: 'safe',
     indicator: 'safe',
   },
-  menipis: {
+  dipersiapkan: {
     color: 'warning',
     indicator: 'warning',
   },
-  habis: {
+  darurat: {
     color: 'danger',
     indicator: 'danger',
   },
@@ -28,20 +27,32 @@ export default function StockStatus({
 }: StockStatusProps) {
   const statusCounts = ingredients.reduce(
     (counts, ingredient) => {
-      counts[ingredient.status] += 1;
+      const status =
+        ingredient.operationalStatus ??
+        (ingredient.status === 'menipis'
+          ? 'dipersiapkan'
+          : ingredient.status === 'habis'
+            ? 'darurat'
+            : 'aman');
+      counts[status] += 1;
       return counts;
     },
     {
       aman: 0,
-      menipis: 0,
-      habis: 0,
+      dipersiapkan: 0,
+      darurat: 0,
     },
   );
 
   return (
     <section className="inventory-status-grid">
-      {STOCK_STATUS.map((status) => {
-        const styles = STATUS_STYLES[status.value];
+      {[
+        { value: 'aman', label: 'Aman' },
+        { value: 'dipersiapkan', label: 'Dipersiapkan' },
+        { value: 'darurat', label: 'Darurat' },
+      ].map((status) => {
+        const styles =
+          STATUS_STYLES[status.value as keyof typeof STATUS_STYLES];
 
         return (
           <article
@@ -54,7 +65,11 @@ export default function StockStatus({
             </div>
 
             <p className={`inventory-status-number ${styles.color}`}>
-              {statusCounts[status.value]}
+              {
+                statusCounts[
+                  status.value as keyof typeof statusCounts
+                ]
+              }
             </p>
 
             <p className="inventory-status-caption">

@@ -16,15 +16,8 @@ import SmartShoppingSection from '@/components/dashboard/SmartShoppingSection';
 
 import { useInventory, isUpdatedToday } from '@/hooks/use-inventory';
 import { getShoppingListWithMeta } from '@/lib/services/shopping.service';
-import { getForecastingWithMeta } from '@/lib/services/forecasting.service';
-import { getMarketTrends } from '@/lib/services/trends.service';
-
-import AIExecutiveSummary from '@/components/dashboard/AIExecutiveSummary';
-import MenuPreparationTable from '@/components/dashboard/MenuPreparationTable';
 
 import type {
-  ExecutiveSummary,
-  ForecastingData,
   InventoryItem,
   ShoppingListData,
   User,
@@ -104,69 +97,6 @@ export default function StaffDashboard({
   const [amount, setAmount] = useState('');
   const [formError, setFormError] = useState('');
   const [formInfo, setFormInfo] = useState('');
-
-  const [forecastData, setForecastData] = useState<ForecastingData | null>(null);
-  const [forecastLoading, setForecastLoading] = useState(true);
-  const [forecastError, setForecastError] = useState<string | null>(null);
-
-  const [executiveSummary, setExecutiveSummary] =
-    useState<ExecutiveSummary | null>(null);
-  const [summaryLoading, setSummaryLoading] = useState(true);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchForecasting() {
-      try {
-        setForecastLoading(true);
-        setForecastError(null);
-        const result = await getForecastingWithMeta(7);
-        if (cancelled) return;
-        setForecastData(result.data);
-      } catch (err) {
-        if (cancelled) return;
-        setForecastError(
-          err instanceof Error ? err.message : 'Gagal mengambil data forecasting.',
-        );
-      } finally {
-        if (!cancelled) setForecastLoading(false);
-      }
-    }
-
-    void fetchForecasting();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchExecutiveSummary() {
-      try {
-        setSummaryLoading(true);
-        setSummaryError(null);
-        const result = await getMarketTrends();
-        if (cancelled) return;
-        setExecutiveSummary(result.data.executiveSummary ?? null);
-      } catch (err) {
-        if (cancelled) return;
-        setSummaryError(
-          err instanceof Error ? err.message : 'Gagal mengambil AI Summary.',
-        );
-      } finally {
-        if (!cancelled) setSummaryLoading(false);
-      }
-    }
-
-    void fetchExecutiveSummary();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (preview) return;
@@ -269,19 +199,6 @@ export default function StaffDashboard({
 
         <div className="owner-dashboard-content">
           <p className="staff-dashboard-date">{todayLabel}</p>
-
-          <div className="owner-dashboard-grid owner-dashboard-grid--two">
-            <AIExecutiveSummary
-            data={executiveSummary}
-            loading={summaryLoading}
-            error={summaryError}
-          />
-            <MenuPreparationTable
-            data={forecastData}
-            loading={forecastLoading}
-            error={forecastError}
-          />
-          </div>
 
           {error && (
             <div className="dashboard-api-error" role="alert">

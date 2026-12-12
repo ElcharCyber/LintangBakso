@@ -3,6 +3,7 @@ import { inflateRawSync } from 'node:zlib';
 import type { SupabaseServerClient } from '@/lib/api-helpers';
 import type { Database } from '@/lib/supabase/database.types';
 import type { SalesUploadResult } from '@/lib/types';
+import { getMenuCategory } from '@/lib/menu-categories';
 
 export type UploadDetail = {
   field?: string;
@@ -148,6 +149,120 @@ function normalizeMenuText(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function isIgnorableCell(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized === '' ||
+    normalized === '-' ||
+    normalized === 'nan' ||
+    normalized === 'null' ||
+    normalized === 'undefined'
+  );
+}
+
+function parseRefundMenuValue(rawName: string): {
+  menuName: string;
+  refundReason: string | null;
+  isRefund: boolean;
+} {
+  const match =
+    /^(full|partial)\s+refund\s+for:\s*(.+?)\s+-\s*(.+)$/i.exec(
+      rawName.trim(),
+    );
+
+  if (!match) {
+    return {
+      menuName: rawName.trim(),
+      refundReason: null,
+      isRefund: false,
+    };
+  }
+
+  const refundType =
+    match[1].toLowerCase() === 'full'
+      ? 'Full Refund'
+      : 'Partial Refund';
+
+  return {
+    menuName: match[3].trim(),
+    refundReason: `${refundType} for: ${match[2].trim()}`,
+    isRefund: true,
+  };
+}
+
+function mapCategoryForDatabase(
+  menuName: string,
+): 'bakso' | 'pelengkap' | 'minuman' | null {
+  const category = getMenuCategory(menuName);
+
+  if (category === 'bakso') return 'bakso';
+  if (category === 'minuman') return 'minuman';
+  if (category === 'uncategorized') return null;
+  return 'pelengkap';
+}
+
+function createMenuCode(menuName: string): string {
+  const hash = createHash('sha256')
+    .update(normalizeMenuText(menuName))
+    .digest('hex')
+    .slice(0, 12)
+    .toUpperCase();
+
+  return `AUTO-${hash}`;
+}
+
+async function ensureMenuRecord(
+  supabase: SupabaseServerClient,
+  menuName: string,
+  menuByCode: Map<string, MenuRecord>,
+  menuByName: Map<string, MenuRecord>,
+): Promise<MenuRecord | null> {
+  const normalizedName = normalizeMenuText(menuName);
+  const existing = menuByName.get(normalizedName);
+  if (existing) return existing;
+
+  const code = createMenuCode(menuName);
+  const category = mapCategoryForDatabase(menuName);
+  const { data: inserted, error: insertError } = await supabase
+    .from('menus')
+    .insert({
+      code,
+      name: menuName,
+      category,
+      price: 0,
+      is_active: true,
+    })
+    .select('id, code, name, is_active')
+    .single();
+
+  if (!insertError && inserted) {
+    const record = inserted as MenuRecord;
+    menuByCode.set(normalizeMenuText(record.code), record);
+    menuByName.set(normalizeMenuText(record.name), record);
+    return record;
+  }
+
+  const { data: existingByCode } = await supabase
+    .from('menus')
+    .select('id, code, name, is_active')
+    .eq('code', code)
+    .maybeSingle();
+
+  if (existingByCode) {
+    const record = existingByCode as MenuRecord;
+    menuByCode.set(normalizeMenuText(record.code), record);
+    menuByName.set(normalizeMenuText(record.name), record);
+    return record;
+  }
+
+  console.warn(
+    '[processSalesUpload] Failed to create missing menu:',
+    menuName,
+    insertError,
+  );
+  return null;
+}
+
 function detectCsvDelimiter(firstLine: string): ',' | ';' {
   let commaCount = 0;
   let semicolonCount = 0;
@@ -168,6 +283,11 @@ function detectCsvDelimiter(firstLine: string): ',' | ';' {
   }
 
   return semicolonCount > commaCount ? ';' : ',';
+}
+
+// Hapus spasi dan tanda ; di akhir nilai (sisa export APOS).
+function cleanCsvCell(value: string): string {
+  return value.trim().replace(/;+$/, '').trim();
 }
 
 function parseCsvRows(buffer: Buffer): string[][] {
@@ -210,10 +330,10 @@ function parseCsvRows(buffer: Buffer): string[][] {
     if (ch === '"') {
       inQuotes = true;
     } else if (ch === delimiter) {
-      currentRow.push(currentField.trim());
+      currentRow.push(cleanCsvCell(currentField));
       currentField = '';
     } else if (ch === '\n') {
-      currentRow.push(currentField.trim());
+      currentRow.push(cleanCsvCell(currentField));
       if (currentRow.some((cell) => cell.length > 0)) {
         rows.push(currentRow);
       }
@@ -229,7 +349,7 @@ function parseCsvRows(buffer: Buffer): string[][] {
   }
 
   if (currentField.length > 0 || currentRow.length > 0) {
-    currentRow.push(currentField.trim());
+    currentRow.push(cleanCsvCell(currentField));
     if (currentRow.some((cell) => cell.length > 0)) {
       rows.push(currentRow);
     }
@@ -529,8 +649,19 @@ function parseRefundReason(raw: string): string | null {
 
 function extractIsoDate(rawValue: string): string {
   const trimmed = rawValue.trim();
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$/.exec(trimmed);
-  return match ? match[1] : trimmed;
+
+  // YYYY-MM-DD (boleh diikuti jam)
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$/.exec(trimmed);
+  if (iso) return iso[1];
+
+  // DD-MM-YYYY atau DD/MM/YYYY (boleh diikuti jam), dikonversi ke YYYY-MM-DD
+  const dmy = /^(\d{1,2})([-/])(\d{1,2})\2(\d{4})(?:[T\s].*)?$/.exec(trimmed);
+  if (dmy) {
+    const [, day, , month, year] = dmy;
+    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+
+  return trimmed;
 }
 
 function isValidIsoDate(value: string): boolean {
@@ -711,19 +842,48 @@ export async function processSalesUpload({
     const rawRefundReason =
       refundReasonIdx !== -1 ? (row[refundReasonIdx] ?? '') : '';
 
+    if (
+      isIgnorableCell(rawName) &&
+      isIgnorableCell(rawCode)
+    ) {
+      continue;
+    }
+
+    if (
+      isIgnorableCell(rawQty) ||
+      isIgnorableCell(rawRevenue)
+    ) {
+      continue;
+    }
+
+    const parsedRefundMenu = parseRefundMenuValue(rawName);
+    const menuNameForMatch = parsedRefundMenu.menuName;
+
     let matchedMenu: MenuRecord | undefined;
     if (rawCode) {
       matchedMenu = menuByCode.get(normalizeMenuText(rawCode));
     }
-    if (!matchedMenu && rawName) {
-      matchedMenu = menuByName.get(normalizeMenuText(rawName));
+    if (!matchedMenu && menuNameForMatch) {
+      matchedMenu = menuByName.get(
+        normalizeMenuText(menuNameForMatch),
+      );
+    }
+
+    if (!matchedMenu && menuNameForMatch) {
+      matchedMenu =
+        (await ensureMenuRecord(
+          supabase,
+          menuNameForMatch,
+          menuByCode,
+          menuByName,
+        )) ?? undefined;
     }
 
     if (!matchedMenu) {
       invalidRowCount += 1;
       rowErrors.push({
         field: rowField,
-        message: `Baris ${rowNumber}: Menu "${rawName || rawCode || '-'}" tidak ditemukan di master menu.`,
+        message: `Baris ${rowNumber}: Menu "${menuNameForMatch || rawCode || '-'}" tidak ditemukan di master menu.`,
       });
       continue;
     }
@@ -739,6 +899,7 @@ export async function processSalesUpload({
     }
 
     const isRefund =
+      parsedRefundMenu.isRefund ||
       parsedQuantity < 0 ||
       isTruthyRefundFlag(rawIsRefund) ||
       rawEventType === 'refund';
@@ -758,7 +919,7 @@ export async function processSalesUpload({
       invalidRowCount += 1;
       rowErrors.push({
         field: rowField,
-        message: `Baris ${rowNumber}: Format tanggal (${saleDate}) tidak valid (harus YYYY-MM-DD).`,
+        message: `Baris ${rowNumber}: Format tanggal (${rawDate || saleDate}) tidak valid (gunakan YYYY-MM-DD, DD-MM-YYYY, atau DD/MM/YYYY).`,
       });
       continue;
     }
@@ -766,7 +927,10 @@ export async function processSalesUpload({
     const status: 'sale' | 'refund' = isRefund ? 'refund' : 'sale';
     const quantity = Math.abs(parsedQuantity);
     const revenue = Math.abs(parsedRevenue);
-    const refundReason = isRefund ? parseRefundReason(rawRefundReason) : null;
+    const refundReason = isRefund
+      ? parsedRefundMenu.refundReason ??
+        parseRefundReason(rawRefundReason)
+      : null;
 
     const key = `${saleDate}::${matchedMenu.id}::${status}`;
     const existing = aggregatedSales.get(key);
@@ -795,13 +959,11 @@ export async function processSalesUpload({
 
   const validRows = Array.from(aggregatedSales.values());
 
-  // 6. Jika terdapat baris yang gagal validasi -> tolak tanpa membuat record upload_batches agar file_hash tidak terkunci
-  if (invalidRowCount > 0 || validRows.length === 0) {
+  // 6. Jangan membuat batch jika tidak ada baris valid.
+  if (validRows.length === 0) {
     throw new UploadServiceError(
       'VALIDATION_ERROR',
-      validRows.length === 0
-        ? 'Seluruh baris pada file laporan APOS gagal divalidasi.'
-        : 'Terdapat baris pada file laporan APOS yang gagal divalidasi.',
+      'Seluruh baris pada file laporan APOS gagal divalidasi.',
       422,
       rowErrors.slice(0, 50),
     );
@@ -828,8 +990,8 @@ export async function processSalesUpload({
       format,
       file_hash: fileHash,
       total_rows: totalRows,
-      error_rows: 0,
-      validation_status: 'valid',
+      error_rows: invalidRowCount,
+      validation_status: invalidRowCount > 0 ? 'partial' : 'valid',
     })
     .select(
       'id, file_name, format, total_rows, error_rows, uploaded_at, uploaded_by',

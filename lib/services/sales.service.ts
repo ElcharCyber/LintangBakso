@@ -74,10 +74,10 @@ export async function uploadSalesFile(
     throw new Error('File yang dipilih kosong.');
   }
 
-  const maxFileSize = 5 * 1024 * 1024;
+  const maxFileSize = 15 * 1024 * 1024;
 
   if (file.size > maxFileSize) {
-    throw new Error('Ukuran file maksimal 5 MB.');
+    throw new Error('Ukuran file maksimal 15 MB.');
   }
 
   const fileExtension = file.name.split('.').pop()?.toLowerCase();

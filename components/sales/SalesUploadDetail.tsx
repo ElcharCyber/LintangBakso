@@ -10,6 +10,8 @@ import type {
   SalesUploadDetail,
   SalesUploadDetailRow,
 } from '@/lib/types';
+import { MENU_CATEGORIES } from '@/lib/constants';
+import { getMenuCategory } from '@/lib/menu-categories';
 
 interface SalesUploadDetailProps {
   detail: SalesUploadDetail;
@@ -131,7 +133,12 @@ export default function SalesUploadDetail({
             {rows.map((row) => (
               <tr key={row.id}>
                 <td>{row.menuName}</td>
-                <td>{row.category}</td>
+                <td>
+                  {MENU_CATEGORIES.find(
+                    (category) =>
+                      category.value === getMenuCategory(row.menuName),
+                  )?.label ?? 'Uncategorized'}
+                </td>
                 <td>
                   <input
                     type="date"

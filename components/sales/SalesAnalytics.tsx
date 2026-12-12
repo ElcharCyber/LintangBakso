@@ -13,6 +13,7 @@ import {
 
 import PaymentMethodChart from '@/components/dashboard/PaymentMethodChart';
 import SalesChannelChart from '@/components/dashboard/SalesChannelChart';
+import PeakHoursChart from '@/components/dashboard/PeakHoursChart';
 import type { SalesData } from '@/lib/types';
 
 interface SalesAnalyticsProps {
@@ -279,28 +280,9 @@ export default function SalesAnalytics({
       </section>
 
       <div className="owner-dashboard-grid owner-dashboard-grid--three">
-        <PaymentMethodChart />
-        <SalesChannelChart />
-
-        <section className="dashboard-card sales-analytics-card">
-          <div className="sales-analytics-header">
-            <div>
-              <h2 className="dashboard-card-title">
-                Jam Puncak Kunjungan
-              </h2>
-              <p className="dashboard-description">
-                Perkiraan waktu kunjungan paling ramai
-              </p>
-            </div>
-            <span className="dashboard-badge">
-              Belum Terintegrasi
-            </span>
-          </div>
-
-          <div className="dashboard-empty">
-            Data jam transaksi belum tersedia pada API penjualan saat ini.
-          </div>
-        </section>
+        <PaymentMethodChart data={data} loading={loading} />
+        <SalesChannelChart data={data} loading={loading} />
+        <PeakHoursChart data={data} loading={loading} />
       </div>
     </div>
   );

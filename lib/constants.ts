@@ -29,8 +29,13 @@ export const MENU_CATEGORIES: {
   label: string;
 }[] = [
   { value: 'bakso', label: 'Bakso' },
-  { value: 'pelengkap', label: 'Pelengkap' },
+  { value: 'bundle_package', label: 'Bundle Package' },
+  { value: 'gorengan', label: 'Gorengan' },
+  { value: 'ice_cream_aice', label: 'Ice Cream Aice' },
+  { value: 'mie', label: 'Mie' },
   { value: 'minuman', label: 'Minuman' },
+  { value: 'tambahan', label: 'Tambahan' },
+  { value: 'uncategorized', label: 'Uncategorized' },
 ];
 
 /* =========================================================

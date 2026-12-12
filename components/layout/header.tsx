@@ -1,10 +1,12 @@
 'use client';
 
-import { Bell, Menu } from 'lucide-react';
+import { ArrowLeft, Menu } from 'lucide-react';
+import Link from 'next/link';
 import type { User } from '@/lib/types';
 
 type HeaderProps = {
-  onMenuClick: () => void;
+  onMenuClick?: () => void;
+  onBack?: () => void;
   title?: string;
   description?: string;
   user?: User | null;
@@ -12,6 +14,7 @@ type HeaderProps = {
 
 export default function Header({
   onMenuClick,
+  onBack,
   title = 'Ringkasan Bisnis',
   description = 'Pantau penjualan dan operasional Bakso Lintang',
   user,
@@ -27,11 +30,19 @@ export default function Header({
       <div className="header-left">
         <button
           type="button"
-          onClick={onMenuClick}
-          aria-label="Buka atau tutup sidebar"
+          onClick={onBack ?? onMenuClick}
+          aria-label={
+            onBack
+              ? 'Kembali ke halaman sebelumnya'
+              : 'Buka atau tutup sidebar'
+          }
           className="header-menu-button"
         >
-          <Menu size={20} strokeWidth={1.8} />
+          {onBack ? (
+            <ArrowLeft size={20} strokeWidth={1.8} />
+          ) : (
+            <Menu size={20} strokeWidth={1.8} />
+          )}
         </button>
 
         <div className="header-heading">
@@ -41,23 +52,18 @@ export default function Header({
       </div>
 
       <div className="header-right">
-        <button
-          type="button"
-          aria-label="Notifikasi"
-          className="header-notification-button"
+        <Link
+          href="/profile"
+          className="header-user"
+          aria-label="Buka halaman profil"
         >
-          <Bell size={19} strokeWidth={1.8} />
-          <span className="header-notification-dot" />
-        </button>
-
-        <div className="header-user">
           <div className="header-avatar">{avatarInitial}</div>
 
           <div className="header-user-details">
             <p className="header-user-name">{displayName}</p>
             <p className="header-user-role">{displayRole}</p>
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   );

@@ -18,7 +18,7 @@ type SalesUploadProps = {
   onSuccess: (result: SalesUploadResult) => void;
 };
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 function detectDelimiter(text: string): ',' | ';' {
   const firstLine =
@@ -129,7 +129,7 @@ export default function SalesUpload({
 
     if (selectedFile.size > MAX_FILE_SIZE) {
       setFile(null);
-      setError('Ukuran file maksimal 5 MB.');
+      setError('Ukuran file maksimal 15 MB.');
       return false;
     }
 
@@ -289,7 +289,7 @@ export default function SalesUpload({
         />
 
         <p className="sales-file-requirement">
-          Format CSV atau XLSX · Maksimal 5 MB
+          Format CSV atau XLSX · Maksimal 15 MB
         </p>
       </div>
 

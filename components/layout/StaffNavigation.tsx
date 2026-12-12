@@ -3,7 +3,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { House, Boxes, ShoppingBag } from 'lucide-react';
+import { House, Boxes, ShoppingBag, UserRound } from 'lucide-react';
 
 type StaffNavigationProps = {
   isOpen: boolean;
@@ -25,6 +25,11 @@ const navigation = [
     label: 'Smart Belanja',
     href: '/shopping',
     icon: ShoppingBag,
+  },
+  {
+    label: 'Profil',
+    href: '/profile',
+    icon: UserRound,
   },
 ];
 

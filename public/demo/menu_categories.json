@@ -1,0 +1,19 @@
+[
+  { "menuName": "Adonan Bakso", "category": "bakso" },
+  { "menuName": "Bakso Kecil", "category": "bakso" },
+  { "menuName": "Bakso Isi Keju", "category": "bakso" },
+  { "menuName": "Bakso Jamur", "category": "bakso" },
+  { "menuName": "Bakso Urat Jumbo", "category": "bakso" },
+  { "menuName": "Bakso Mercon Besar", "category": "bakso" },
+  { "menuName": "Bakso Urat Kecil", "category": "bakso" },
+  { "menuName": "Bakso Goreng", "category": "bakso" },
+  { "menuName": "Isi Telor Puyuh", "category": "bakso" },
+  { "menuName": "Goreng Panjang", "category": "gorengan" },
+  { "menuName": "Goreng Kembang", "category": "gorengan" },
+  { "menuName": "Mie Kuning/Putih", "category": "mie" },
+  { "menuName": "Mie Ayam", "category": "mie" },
+  { "menuName": "Es Teh/Lemontea Refill", "category": "minuman" },
+  { "menuName": "Tahu", "category": "tambahan" },
+  { "menuName": "Somay", "category": "tambahan" },
+  { "menuName": "Kemasan", "category": "tambahan" }
+]

@@ -7,18 +7,25 @@ import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
 import DemoForecasting from '@/components/forecasting/DemoForecasting';
 import { getSales } from '@/lib/services/sales.service';
-import type { SalesData } from '@/lib/types';
+import type { MenuCategory, SalesData } from '@/lib/types';
 
 interface DemoForecastRow {
   date: string;
   item_name: string;
   model_used: string;
   forecast_mean: number;
+  estimated_revenue: number;
   p80_daily_share: number;
   p90_daily_share: number;
   weekly_p80_ceil: number;
   weekly_p90_ceil: number;
   is_inactive: boolean;
+  category: MenuCategory;
+}
+
+interface MenuCategoryMapping {
+  menuName: string;
+  category: MenuCategory;
 }
 
 interface ForecastingApiResponse {
@@ -33,6 +40,7 @@ interface ForecastingApiResponse {
       items: {
         menuName: string;
         predictedQuantity: number;
+        estimatedRevenue: number;
         p80DailyShare: number;
         p90DailyShare: number;
         weeklyP80Ceil: number;
@@ -44,29 +52,16 @@ interface ForecastingApiResponse {
   };
 }
 
-function getLastThirtyDaysRange() {
-  const end = new Date();
-  const start = new Date(end);
-  start.setDate(start.getDate() - 29);
-
-  const formatDateKey = (date: Date) =>
-    [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, '0'),
-      String(date.getDate()).padStart(2, '0'),
-    ].join('-');
-
-  return {
-    startDate: formatDateKey(start),
-    endDate: formatDateKey(end),
-  };
-}
-
 async function getDemoForecasting(): Promise<DemoForecastRow[]> {
-  const response = await fetch('/api/forecasting?days=7', {
-    method: 'GET',
-    cache: 'no-store',
-  });
+  const [response, categoryResponse] = await Promise.all([
+    fetch('/api/forecasting?days=7', {
+      method: 'GET',
+      cache: 'no-store',
+    }),
+    fetch('/demo/menu_categories.json', {
+      cache: 'no-store',
+    }),
+  ]);
 
   const result = (await response.json()) as ForecastingApiResponse;
 
@@ -76,17 +71,32 @@ async function getDemoForecasting(): Promise<DemoForecastRow[]> {
     );
   }
 
-  return result.data.forecasts.flatMap((day) =>
+  const responseData = result.data;
+  const categoryMappings = categoryResponse.ok
+    ? ((await categoryResponse.json()) as MenuCategoryMapping[])
+    : [];
+  const categoryByMenu = new Map(
+    categoryMappings.map((item) => [
+      item.menuName.trim().toLowerCase(),
+      item.category,
+    ]),
+  );
+
+  return responseData.forecasts.flatMap((day) =>
     day.items.map((item) => ({
       date: day.date,
       item_name: item.menuName,
-      model_used: item.modelUsed,
+      model_used: item.modelUsed || responseData.modelUsed,
       forecast_mean: item.predictedQuantity,
+      estimated_revenue: item.estimatedRevenue,
       p80_daily_share: item.p80DailyShare,
       p90_daily_share: item.p90DailyShare,
       weekly_p80_ceil: item.weeklyP80Ceil,
       weekly_p90_ceil: item.weeklyP90Ceil,
       is_inactive: item.isInactive,
+      category:
+        categoryByMenu.get(item.menuName.trim().toLowerCase()) ??
+        'uncategorized',
     })),
   );
 }
@@ -105,8 +115,7 @@ export default function ForecastingPage() {
     setSalesError('');
 
     try {
-      const salesRange = getLastThirtyDaysRange();
-      const salesPromise = getSales(salesRange)
+      const salesPromise = getSales()
         .then((result) => {
           setSalesData(result);
           return result;

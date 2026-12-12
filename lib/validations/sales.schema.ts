@@ -98,8 +98,8 @@ const salesFileSchema = z
     'File yang diunggah tidak boleh kosong.',
   )
   .refine(
-    (file) => file.size <= 5 * 1024 * 1024,
-    'Ukuran file maksimal 5 MB.',
+    (file) => file.size <= 15 * 1024 * 1024,
+    'Ukuran file maksimal 15 MB.',
   )
   .refine(
     (file) => {

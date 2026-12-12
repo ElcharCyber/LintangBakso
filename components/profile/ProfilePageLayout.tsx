@@ -8,6 +8,7 @@ import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
 import ProfileCard from '@/components/profile/ProfileCard';
 import ProfileForm from '@/components/profile/ProfileForm';
+import ProfileActivity from '@/components/profile/ProfileActivity';
 
 interface ProfilePageLayoutProps {
   user: User | null;
@@ -61,6 +62,8 @@ export default function ProfilePageLayout({
                   </div>
                 </section>
               )}
+
+              <ProfileActivity />
             </div>
 
             <ProfileForm user={user} />

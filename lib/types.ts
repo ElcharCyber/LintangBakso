@@ -62,6 +62,9 @@ export interface SaleItem {
   quantity: number;
   revenue: number;
   refundQuantity: number;
+  paymentMethod?: string | null;
+  salesChannel?: string | null;
+  visitHour?: string | null;
 }
 
 export interface SalesSummary {
@@ -115,7 +118,15 @@ export interface SalesUploadRowUpdate {
    4. MENU
 ========================================================= */
 
-export type MenuCategory = 'bakso' | 'pelengkap' | 'minuman';
+export type MenuCategory =
+  | 'bakso'
+  | 'bundle_package'
+  | 'gorengan'
+  | 'ice_cream_aice'
+  | 'mie'
+  | 'minuman'
+  | 'tambahan'
+  | 'uncategorized';
 
 export interface Menu {
   id: string;
@@ -197,6 +208,8 @@ export interface InventoryItem {
   costPerUnitPurchase: number | null;
   status: StockStatusLevel;
   lastUpdated: string | null;
+  demandRequirement?: number;
+  operationalStatus?: 'aman' | 'dipersiapkan' | 'darurat';
 }
 
 export interface DailyInventoryInputItem {

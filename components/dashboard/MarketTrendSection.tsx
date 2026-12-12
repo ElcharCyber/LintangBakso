@@ -26,6 +26,11 @@ export default function MarketTrendSection({
 }: MarketTrendSectionProps) {
   const commodities = data?.commodities ?? [];
   const foodTrends = data?.foodTrends ?? [];
+  const visibleCommodities = commodities.slice(0, 10);
+  const visibleFoodTrends = foodTrends.slice(
+    0,
+    Math.max(0, 10 - visibleCommodities.length),
+  );
 
   const hasData =
     commodities.length > 0 || foodTrends.length > 0;
@@ -95,7 +100,7 @@ export default function MarketTrendSection({
 
         {hasData && (
           <>
-            {commodities.map((item, index) => {
+            {visibleCommodities.map((item, index) => {
               const change = item.changePercentage;
 
               const isIncreasing =
@@ -160,7 +165,7 @@ export default function MarketTrendSection({
               );
             })}
 
-            {foodTrends.map((item, index) => (
+            {visibleFoodTrends.map((item, index) => (
               <article
                 key={`${item.name}-${item.date}-${index}`}
                 className="market-trend-item"
