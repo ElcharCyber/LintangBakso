@@ -7,6 +7,8 @@ import {
   FileUp,
   LoaderCircle,
   Upload,
+  FileSpreadsheet,
+  X,
 } from 'lucide-react';
 
 import SalesPreview from './SalesPreview';
@@ -123,18 +125,21 @@ export default function SalesUpload({
 
     if (!validExtension) {
       setFile(null);
+      setCsvRows([]);
       setError('Format file harus CSV atau XLSX.');
       return false;
     }
 
     if (selectedFile.size > MAX_FILE_SIZE) {
       setFile(null);
+      setCsvRows([]);
       setError('Ukuran file maksimal 15 MB.');
       return false;
     }
 
     if (selectedFile.size === 0) {
       setFile(null);
+      setCsvRows([]);
       setError('File tidak boleh kosong.');
       return false;
     }
@@ -182,6 +187,13 @@ export default function SalesUpload({
     }
   }
 
+  function removeFile() {
+    setFile(null);
+    setCsvRows([]);
+    setError('');
+    setDetails([]);
+  }
+
   async function handleUpload() {
     if (!file) {
       setError('Silakan pilih file terlebih dahulu.');
@@ -189,7 +201,7 @@ export default function SalesUpload({
     }
 
     if (!reportDate) {
-      setError('Tanggal laporan wajib diisi.');
+      setError('Tanggal upload wajib diisi.');
       return;
     }
 
@@ -206,6 +218,7 @@ export default function SalesUpload({
               { type: file.type || 'text/csv' },
             )
           : file;
+
       const result = await uploadSalesFile(
         uploadFile,
         reportDate,
@@ -231,10 +244,10 @@ export default function SalesUpload({
   }
 
   return (
-    <section className="sales-upload-card">
-      <div className="sales-section-heading">
+    <section className="sales-upload-card sales-upload-card--compact">
+      <div className="sales-section-heading sales-upload-heading--compact">
         <div className="sales-section-icon">
-          <FileUp size={22} />
+          <FileUp size={20} />
         </div>
 
         <div>
@@ -247,62 +260,129 @@ export default function SalesUpload({
         </div>
       </div>
 
+      {/* FORM UPLOAD RINGKAS */}
       <div
-        className={`sales-dropzone ${
-          dragging ? 'sales-dropzone--active' : ''
+        className={`sales-upload-inline ${
+          dragging ? 'sales-upload-inline--active' : ''
         }`}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+            setDragging(false);
+          }
+        }}
         onDrop={handleDrop}
       >
-        <div className="sales-dropzone-icon">
-          <Upload size={30} />
+        {/* PILIH FILE */}
+        <div className="sales-upload-file-control">
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,.xlsx"
+            hidden
+            disabled={loading}
+            onChange={handleFileChange}
+          />
+
+          <button
+            type="button"
+            className="sales-select-button"
+            onClick={() => inputRef.current?.click()}
+            disabled={loading}
+          >
+            <FileSpreadsheet size={17} />
+            Pilih File
+          </button>
+
+          <div className="sales-upload-file-info">
+            {file ? (
+              <>
+                <span className="sales-upload-file-name" title={file.name}>
+                  {file.name}
+                </span>
+                <span className="sales-upload-file-size">
+                  {(file.size / (1024 * 1024)).toFixed(2)} MB
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="sales-upload-file-placeholder">
+                  Belum ada file dipilih
+                </span>
+                <span className="sales-upload-file-size">
+                  CSV / XLSX · Maks. 15 MB
+                </span>
+              </>
+            )}
+          </div>
+
+          {file && (
+            <button
+              type="button"
+              className="sales-upload-remove"
+              onClick={removeFile}
+              disabled={loading}
+              aria-label="Hapus file"
+              title="Hapus file"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
 
-        <p className="sales-dropzone-title">
-          Tarik dan letakkan file di sini
-        </p>
+        {/* TANGGAL UPLOAD */}
+        <div className="sales-upload-date-control">
+          <label htmlFor="reportDate">
+            <CalendarDays size={16} />
+            Tanggal Upload
+          </label>
 
-        <p className="sales-dropzone-description">
-          atau pilih file dari perangkat kamu
-        </p>
+          <input
+            id="reportDate"
+            type="date"
+            value={reportDate}
+            disabled={loading}
+            onChange={(event) => setReportDate(event.target.value)}
+          />
+        </div>
 
+        {/* TOMBOL UPLOAD */}
         <button
           type="button"
-          className="sales-select-button"
-          onClick={() => inputRef.current?.click()}
-          disabled={loading}
+          className="sales-upload-button"
+          onClick={handleUpload}
+          disabled={!file || !reportDate || loading}
         >
-          Pilih File
+          {loading ? (
+            <>
+              <LoaderCircle size={17} className="sales-spinner" />
+              Mengunggah...
+            </>
+          ) : (
+            <>
+              <Upload size={17} />
+              Upload Data
+            </>
+          )}
         </button>
-
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".csv,.xlsx"
-          hidden
-          disabled={loading}
-          onChange={handleFileChange}
-        />
-
-        <p className="sales-file-requirement">
-          Format CSV atau XLSX · Maksimal 15 MB
-        </p>
       </div>
 
+      <p className="sales-upload-hint">
+        Kamu juga bisa menarik file dan meletakkannya pada area upload.
+      </p>
+
+      {/* PREVIEW FILE */}
       {file && (
         <SalesPreview
           file={file}
-          onRemove={() => {
-            setFile(null);
-            setCsvRows([]);
-          }}
+          onRemove={removeFile}
         />
       )}
 
+      {/* PREVIEW DAN KOREKSI CSV */}
       {csvRows.length > 1 && (
         <div className="sales-csv-preview">
           <div className="sales-csv-preview-heading">
@@ -360,21 +440,7 @@ export default function SalesUpload({
         </div>
       )}
 
-      <div className="sales-date-field">
-        <label htmlFor="reportDate">
-          <CalendarDays size={17} />
-          Tanggal Laporan
-        </label>
-
-        <input
-          id="reportDate"
-          type="date"
-          value={reportDate}
-          disabled={loading}
-          onChange={(event) => setReportDate(event.target.value)}
-        />
-      </div>
-
+      {/* ERROR */}
       {error && (
         <div className="sales-error" role="alert">
           <p>{error}</p>
@@ -384,25 +450,6 @@ export default function SalesUpload({
           ))}
         </div>
       )}
-
-      <button
-        type="button"
-        className="sales-upload-button"
-        onClick={handleUpload}
-        disabled={!file || !reportDate || loading}
-      >
-        {loading ? (
-          <>
-            <LoaderCircle size={18} className="sales-spinner" />
-            Mengunggah...
-          </>
-        ) : (
-          <>
-            <Upload size={18} />
-            Upload Data Penjualan
-          </>
-        )}
-      </button>
     </section>
   );
 }

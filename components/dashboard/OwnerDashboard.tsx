@@ -1,8 +1,8 @@
-﻿
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import PageHeader from '@/components/shared/PageHeader';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -617,24 +617,25 @@ export default function OwnerDashboard() {
           onMenuClick={() => setSidebarOpen((prev) => !prev)}
         />
         <div className="owner-dashboard-content">
-          {/* Aksi Dashboard */}
-          <div className="dashboard-top-actions">
-
-            <button
-              type="button"
-              className="dashboard-refresh-button"
-              onClick={() => void handleDashboardRefresh()}
-              disabled={refreshing}
-            >
-              <RefreshCw
-                size={17}
-                className={refreshing ? 'animate-spin' : ''}
-              />
-              <span>
-                {refreshing ? 'Memperbarui...' : 'Refresh'}
-              </span>
-            </button>
-          </div>
+          {/* Kontrol Dashboard */}
+          <PageHeader
+            title="Kontrol Dashboard"
+            description="Kelola tampilan dan perbarui data penjualan, proyeksi, serta tren pasar."
+            action={
+              <button
+                type="button"
+                className="sales-history-button"
+                onClick={() => void handleDashboardRefresh()}
+                disabled={refreshing}
+              >
+                <RefreshCw
+                  size={18}
+                  className={refreshing ? 'animate-spin' : ''}
+                />
+                {refreshing ? 'Memperbarui...' : 'Perbarui Data'}
+              </button>
+            }
+          />
 
           <DashboardFilters
             menuSearch={menuSearch}

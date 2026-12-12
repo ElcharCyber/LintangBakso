@@ -601,7 +601,7 @@
   .dashboard-top-actions {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     flex-wrap: wrap;
     gap: 10px;
     margin-bottom: 18px;
@@ -775,6 +775,7 @@
   .header-user-details {
     display: none;
   }
+
 
   .owner-dashboard-content {
     padding: 14px;
@@ -5006,6 +5007,23 @@
     margin-bottom: 22px;
   }
 
+  /* KPI Dashboard Owner: 3 kartu memenuhi lebar kontainer */
+.owner-dashboard-content .sales-summary-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1200px) {
+  .owner-dashboard-content .sales-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .owner-dashboard-content .sales-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
   .sales-summary-card {
     position: relative;
     display: flex;
@@ -6126,15 +6144,18 @@
 
 @layer components {
   .market-trend-card {
+    align-self: start;
+    height: fit-content;
+    min-height: 0;
     margin-top: 0;
   }
 
-  .market-trend-header,
-  .market-trend-heading {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-  }
+    .market-trend-header,
+    .market-trend-heading {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
 
   .market-trend-header {
     justify-content: space-between;
@@ -6349,7 +6370,7 @@ textarea:focus {
 }
 
 @supports (animation-timeline: view()) {
-  .dashboard-card,
+  .dashboard-card:not(.market-trend-card),
   .forecast-panel,
   .inventory-panel,
   .profile-card,
@@ -6358,6 +6379,12 @@ textarea:focus {
     animation-timeline: view();
     animation-range: entry 10% cover 30%;
   }
+}
+
+.market-trend-card {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -7167,6 +7194,13 @@ textarea:focus {
   width: 100%;
   height: 300px;
   min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.sales-top-menu-chart > div,
+.sales-daily-chart > div {
+  min-width: 100%;
 }
 
 .sales-performance-scroll {
@@ -8275,6 +8309,217 @@ textarea:focus {
 }
 
 .shopping-page .shopping-redesign-heading h2,
+
+/* =========================================================
+   RENCANA PERSIAPAN MENU - FORECASTING
+   Terpisah dari daftar bahan baku yang perlu dibeli
+========================================================= */
+
+.shopping-page .shopping-preparation-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--bl-border);
+  border-radius: var(--bl-radius-card);
+  background: var(--bl-white);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+}
+
+.shopping-page .shopping-preparation-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.shopping-page .shopping-preparation-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.shopping-page .shopping-preparation-title h3 {
+  margin: 3px 0 0;
+  color: var(--bl-black);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.shopping-page .shopping-preparation-title p {
+  margin: 5px 0 0;
+  color: var(--bl-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.shopping-page .shopping-forecast-badge {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--bl-border);
+  border-radius: 8px;
+  background: #f2f8f4;
+  color: var(--bl-green);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.shopping-page .shopping-preparation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--bl-border);
+  color: var(--bl-muted);
+  font-size: 12px;
+}
+
+.shopping-page .shopping-preparation-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.shopping-page .shopping-preparation-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid #dcebe1;
+  border-radius: 12px;
+  background: #f5faf6;
+}
+
+.shopping-page .shopping-preparation-total > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shopping-page .shopping-preparation-total span {
+  color: var(--bl-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shopping-page .shopping-preparation-total strong {
+  color: var(--bl-green);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.shopping-page .shopping-preparation-total small {
+  color: var(--bl-muted);
+  font-size: 11px;
+}
+
+.shopping-page .shopping-preparation-total-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 12px;
+  background: #e3f1e8;
+  color: var(--bl-green);
+}
+
+.shopping-page .shopping-preparation-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--bl-border);
+  border-radius: 10px;
+}
+
+.shopping-page .shopping-preparation-table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  background: var(--bl-white);
+}
+
+.shopping-page .shopping-preparation-table th {
+  padding: 13px 16px;
+  background: #f5f8f6;
+  color: var(--bl-muted);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.shopping-page .shopping-preparation-table td {
+  padding: 14px 16px;
+  border-top: 1px solid var(--bl-border);
+  color: var(--bl-black);
+  font-size: 13px;
+}
+
+.shopping-page .shopping-preparation-table tbody tr:hover {
+  background: #f8fbf9;
+}
+
+.shopping-page .shopping-preparation-table td strong {
+  font-weight: 700;
+}
+
+.shopping-page .shopping-preparation-table .shopping-number-strong {
+  color: var(--bl-green);
+  font-weight: 800;
+}
+
+.shopping-page .shopping-preparation-section .shopping-history-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--bl-border);
+  border-radius: 10px;
+  background: #fafcfb;
+}
+
+/* Responsive rencana persiapan menu */
+@media (max-width: 640px) {
+  .shopping-page .shopping-preparation-section {
+    gap: 15px;
+    padding: 16px;
+  }
+
+  .shopping-page .shopping-preparation-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .shopping-page .shopping-preparation-title {
+    gap: 10px;
+  }
+
+  .shopping-page .shopping-preparation-title h3 {
+    font-size: 16px;
+  }
+
+  .shopping-page .shopping-preparation-title p {
+    font-size: 12px;
+  }
+
+  .shopping-page .shopping-preparation-total {
+    padding: 15px;
+  }
+
+  .shopping-page .shopping-preparation-total strong {
+    font-size: 22px;
+  }
+
+  .shopping-page .shopping-preparation-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+  }
+}
+
 .shopping-page .shopping-stat-card strong,
 .shopping-page .shopping-budget-copy strong,
 .shopping-page .shopping-history-empty h3 {
@@ -11786,6 +12031,175 @@ textarea:focus {
   }
 
   .forecast-reset-button {
+    width: 100%;
+  }
+}
+/* Tombol PageHeader Dashboard */
+.owner-dashboard-content > .sales-page-header
+  .sales-history-button {
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 1px solid var(--bl-primary);
+  border-radius: var(--bl-radius-control);
+  background: var(--bl-primary);
+  color: var(--bl-white);
+  font-family: var(--font-nunito), sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  gap: 7px;
+}
+
+.owner-dashboard-content > .sales-page-header
+  .sales-history-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.owner-dashboard-content > .sales-page-header
+  .sales-history-button:hover:not(:disabled) {
+  border-color: var(--bl-red);
+  background: var(--bl-red);
+  color: var(--bl-white);
+}
+
+/* COMPACT SALES UPLOAD */
+
+.sales-upload-card--compact {
+  padding: 18px 20px;
+}
+
+.sales-upload-heading--compact {
+  margin-bottom: 14px;
+}
+
+.sales-upload-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(190px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px dashed var(--bl-border);
+  border-radius: 12px;
+  background: var(--bl-white);
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.sales-upload-inline--active {
+  border-color: var(--bl-primary);
+  background: #f0f8f3;
+}
+
+.sales-upload-file-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sales-upload-file-control .sales-select-button {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 8px 13px;
+  font-size: 13px;
+}
+
+.sales-upload-file-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.sales-upload-file-name,
+.sales-upload-file-placeholder {
+  overflow: hidden;
+  color: var(--bl-text);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sales-upload-file-size {
+  color: var(--bl-muted);
+  font-size: 11px;
+}
+
+.sales-upload-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #dc2626;
+  cursor: pointer;
+}
+
+.sales-upload-date-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sales-upload-date-control label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bl-text);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.sales-upload-date-control input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 7px 9px;
+  border: 1px solid var(--bl-border);
+  border-radius: 8px;
+  background: var(--bl-white);
+  color: var(--bl-text);
+  font-family: var(--font-nunito), sans-serif;
+  font-size: 12px;
+}
+
+.sales-upload-inline .sales-upload-button {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 14px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.sales-upload-hint {
+  margin: 8px 2px 0;
+  color: var(--bl-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 768px) {
+  .sales-upload-card--compact {
+    padding: 15px;
+  }
+
+  .sales-upload-inline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .sales-upload-file-control {
+    flex-wrap: wrap;
+  }
+
+  .sales-upload-inline .sales-upload-button {
     width: 100%;
   }
 }

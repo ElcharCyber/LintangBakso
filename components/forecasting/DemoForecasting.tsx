@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo, useState } from 'react';
@@ -19,6 +20,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+
 import type { MenuCategory, SalesData } from '@/lib/types';
 import { getMenuCategory } from '@/lib/menu-categories';
 import { formatCurrency } from '@/lib/utils';
@@ -66,7 +68,6 @@ interface TableDatum {
   preparationQuantity: number;
 }
 
-type ForecastPeriod = 'all' | '7days' | '30days' | 'custom';
 type OperationalStatusFilter = 'all' | TableDatum['operationalStatus'];
 type DetailMetricFilter = 'all' | 'portion' | 'revenue';
 
@@ -131,7 +132,10 @@ function getOperationalStatus(
 
   const preparationQuantity = Math.max(20, Math.ceil(forecastQuantity));
 
-  if (averageActualQuantity > 0 && forecastQuantity > averageActualQuantity * 1.5) {
+  if (
+    averageActualQuantity > 0 &&
+    forecastQuantity > averageActualQuantity * 1.5
+  ) {
     return {
       operationalStatus: 'darurat',
       preparationQuantity,
@@ -154,23 +158,22 @@ export default function DemoForecasting({
   const [draftCategory, setDraftCategory] = useState<
     MenuCategory | 'all'
   >('all');
-  const [draftPeriod, setDraftPeriod] =
-    useState<ForecastPeriod>('all');
-  const [draftStartDate, setDraftStartDate] = useState('');
-  const [draftEndDate, setDraftEndDate] = useState('');
+
   const [menuSearch, setMenuSearch] = useState('');
   const [category, setCategory] = useState<MenuCategory | 'all'>('all');
-  const [period, setPeriod] = useState<ForecastPeriod>('all');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+
   const [draftOperationalStatus, setDraftOperationalStatus] =
     useState<OperationalStatusFilter>('all');
+
   const [operationalStatus, setOperationalStatus] =
     useState<OperationalStatusFilter>('all');
+
   const [draftDetailMetric, setDraftDetailMetric] =
     useState<DetailMetricFilter>('all');
+
   const [detailMetric, setDetailMetric] =
     useState<DetailMetricFilter>('all');
+
   const [filterNotice, setFilterNotice] = useState(false);
 
   const summary = useMemo(() => {
@@ -178,15 +181,13 @@ export default function DemoForecasting({
       string,
       { date: string; quantity: number; menus: Set<string> }
     >();
-    const menuMap = new Map<
-      string,
-      { name: string; total: number; inactive: boolean }
-    >();
+
     const modelCounts = new Map<string, number>();
 
     data.forEach((row) => {
       const quantity = toNumber(row.forecast_mean);
       const inactive = isInactive(row.is_inactive);
+
       const day = forecastDailyMap.get(row.date) ?? {
         date: row.date,
         quantity: 0,
@@ -196,25 +197,14 @@ export default function DemoForecasting({
       if (!inactive) {
         day.quantity += quantity;
         day.menus.add(row.item_name);
-      }
 
-      forecastDailyMap.set(row.date, day);
-
-      const menu = menuMap.get(row.item_name) ?? {
-        name: row.item_name,
-        total: 0,
-        inactive,
-      };
-
-      menu.total += quantity;
-      menuMap.set(row.item_name, menu);
-
-      if (!inactive) {
         modelCounts.set(
           row.model_used,
           (modelCounts.get(row.model_used) ?? 0) + 1,
         );
       }
+
+      forecastDailyMap.set(row.date, day);
     });
 
     const forecastDaily = Array.from(forecastDailyMap.values())
@@ -229,12 +219,12 @@ export default function DemoForecasting({
       string,
       { date: string; quantity: number; revenue: number }
     >();
+
     const actualMenuMap = new Map<
       string,
       {
         quantity: number;
         revenue: number;
-        category: MenuCategory;
         dates: Set<string>;
       }
     >();
@@ -242,6 +232,7 @@ export default function DemoForecasting({
     salesData?.sales.forEach((sale) => {
       const date = sale.date.slice(0, 10);
       const normalizedMenuName = normalizeMenuName(sale.menuName);
+
       const day = actualDailyMap.get(date) ?? {
         date,
         quantity: 0,
@@ -255,7 +246,6 @@ export default function DemoForecasting({
       const menu = actualMenuMap.get(normalizedMenuName) ?? {
         quantity: 0,
         revenue: 0,
-        category: getMenuCategory(sale.menuName),
         dates: new Set<string>(),
       };
 
@@ -268,103 +258,103 @@ export default function DemoForecasting({
     const actualDaily = Array.from(actualDailyMap.values()).sort(
       (a, b) => a.date.localeCompare(b.date),
     );
+
     const actualTotalQuantity = actualDaily.reduce(
       (total, day) => total + day.quantity,
       0,
     );
+
     const actualTotalRevenue = actualDaily.reduce(
       (total, day) => total + day.revenue,
       0,
     );
+
     const averageRevenuePerPortion =
       actualTotalQuantity > 0
         ? actualTotalRevenue / actualTotalQuantity
         : 0;
 
-    const detailMap = new Map<string, TableDatum>();
+    // Tabel hanya dibentuk dari data forecasting yang aktif.
+    // Data aktual hanya dipasangkan jika tanggal dan menu cocok.
+    const tableData: TableDatum[] = data
+      .filter((row) => !isInactive(row.is_inactive))
+      .map((row) => {
+        const date = row.date.slice(0, 10);
+        const normalizedMenuName = normalizeMenuName(row.item_name);
+        const forecastQuantity = toNumber(row.forecast_mean);
 
-    salesData?.sales.forEach((sale) => {
-      const date = sale.date.slice(0, 10);
-      const normalizedMenuName = normalizeMenuName(sale.menuName);
-      const key = `${date}-${normalizedMenuName}`;
-      const category = getMenuCategory(sale.menuName);
-      const existing = detailMap.get(key);
+        const actualMenu = actualMenuMap.get(normalizedMenuName);
 
-      detailMap.set(key, {
-        date,
-        menuName: sale.menuName,
-        category,
-        modelUsed: '',
-        actualQuantity:
-          (existing?.actualQuantity ?? 0) + sale.quantity,
-        forecastQuantity: existing?.forecastQuantity ?? null,
-        actualRevenue:
-          (existing?.actualRevenue ?? 0) + sale.revenue,
-        forecastRevenue: existing?.forecastRevenue ?? null,
-        kitchenStockRecommendation:
-          existing?.kitchenStockRecommendation ?? '',
-        operationalStatus:
-          existing?.operationalStatus ?? 'aman',
-        preparationQuantity:
-          existing?.preparationQuantity ?? 0,
-      });
-    });
+        const matchingSales = salesData?.sales.filter(
+          (sale) =>
+            sale.date.slice(0, 10) === date &&
+            normalizeMenuName(sale.menuName) === normalizedMenuName,
+        ) ?? [];
 
-    data.forEach((row) => {
-      if (isInactive(row.is_inactive)) return;
-
-      const date = row.date.slice(0, 10);
-      const normalizedMenuName = normalizeMenuName(row.item_name);
-      const key = `${date}-${normalizedMenuName}`;
-      const forecastQuantity = toNumber(row.forecast_mean);
-      const existing = detailMap.get(key);
-      const actualMenu = actualMenuMap.get(normalizedMenuName);
-      const averageActualQuantity =
-        actualMenu && actualMenu.dates.size > 0
-          ? actualMenu.quantity / actualMenu.dates.size
-          : 0;
-      const forecastRevenue =
-        toNumber(row.estimated_revenue) > 0
-          ? toNumber(row.estimated_revenue)
-          : averageRevenuePerPortion > 0
-            ? forecastQuantity * averageRevenuePerPortion
+        const actualQuantity =
+          matchingSales.length > 0
+            ? matchingSales.reduce(
+                (total, sale) => total + sale.quantity,
+                0,
+              )
             : null;
-      const operationalStatus = getOperationalStatus(
-        forecastQuantity,
-        averageActualQuantity,
+
+        const actualRevenue =
+          matchingSales.length > 0
+            ? matchingSales.reduce(
+                (total, sale) => total + sale.revenue,
+                0,
+              )
+            : null;
+
+        const averageActualQuantity =
+          actualMenu && actualMenu.dates.size > 0
+            ? actualMenu.quantity / actualMenu.dates.size
+            : 0;
+
+        const forecastRevenue =
+          toNumber(row.estimated_revenue) > 0
+            ? toNumber(row.estimated_revenue)
+            : averageRevenuePerPortion > 0
+              ? forecastQuantity * averageRevenuePerPortion
+              : null;
+
+        const status = getOperationalStatus(
+          forecastQuantity,
+          averageActualQuantity,
+        );
+
+        return {
+          date,
+          menuName: row.item_name,
+          category: row.category,
+          modelUsed: row.model_used,
+          actualQuantity,
+          forecastQuantity,
+          actualRevenue,
+          forecastRevenue,
+          kitchenStockRecommendation:
+            forecastQuantity <= 0 ||
+            status.operationalStatus === 'aman'
+              ? 'Tidak ada'
+              : `Siapkan bahan untuk ${numberFormat(
+                  status.preparationQuantity,
+                )} porsi`,
+          operationalStatus: status.operationalStatus,
+          preparationQuantity: status.preparationQuantity,
+        };
+      })
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          a.menuName.localeCompare(b.menuName),
       );
-
-      detailMap.set(key, {
-        date,
-        menuName: row.item_name,
-        category: row.category,
-        modelUsed: row.model_used,
-        actualQuantity: existing?.actualQuantity ?? null,
-        forecastQuantity,
-        actualRevenue: existing?.actualRevenue ?? null,
-        forecastRevenue,
-        kitchenStockRecommendation:
-          forecastQuantity <= 0 ||
-          operationalStatus.operationalStatus === 'aman'
-            ? 'Tidak ada'
-            : `Siapkan bahan untuk ${numberFormat(
-                operationalStatus.preparationQuantity,
-              )} porsi`,
-        operationalStatus: operationalStatus.operationalStatus,
-        preparationQuantity: operationalStatus.preparationQuantity,
-      });
-    });
-
-    const tableData = Array.from(detailMap.values()).sort(
-      (a, b) =>
-        b.date.localeCompare(a.date) ||
-        a.menuName.localeCompare(b.menuName),
-    );
 
     const totalQuantity = forecastDaily.reduce(
       (total, day) => total + day.quantity,
       0,
     );
+
     const totalForecastRevenue = forecastDaily.reduce((total, day) => {
       const dayRevenue = data
         .filter(
@@ -374,6 +364,7 @@ export default function DemoForecasting({
         )
         .reduce((sum, row) => {
           const directRevenue = toNumber(row.estimated_revenue);
+
           if (directRevenue > 0) return sum + directRevenue;
 
           return (
@@ -381,30 +372,29 @@ export default function DemoForecasting({
             toNumber(row.forecast_mean) * averageRevenuePerPortion
           );
         }, 0);
+
       return total + dayRevenue;
     }, 0);
+
     const estimatedWasteLoss = totalForecastRevenue * 0.1;
 
     const peakDay = [...forecastDaily].sort(
       (a, b) => b.quantity - a.quantity,
     )[0];
-    const dominantModel = Array.from(modelCounts.entries()).sort(
-      (a, b) => b[1] - a[1],
-    )[0]?.[0] ?? '-';
+
     const modelNames = Array.from(modelCounts.keys()).sort();
+
     const forecastStart = forecastDaily[0]?.date ?? '';
     const forecastEnd =
       forecastDaily[forecastDaily.length - 1]?.date ?? '';
 
     return {
       forecastDaily,
-      menus: Array.from(menuMap.values()),
+      actualDaily,
       totalQuantity,
       totalForecastRevenue,
       estimatedWasteLoss,
-      averageRevenuePerPortion,
       peakDay,
-      dominantModel,
       modelNames,
       forecastPeriod: formatPeriod(forecastStart, forecastEnd),
       tableData,
@@ -416,7 +406,8 @@ export default function DemoForecasting({
 
   const filteredTableData = useMemo(() => {
     const normalizedSearch = normalizeMenuName(menuSearch);
-    let rows = summary.tableData.filter(
+
+    return summary.tableData.filter(
       (row) =>
         (category === 'all' || row.category === category) &&
         (operationalStatus === 'all' ||
@@ -424,35 +415,15 @@ export default function DemoForecasting({
         (!normalizedSearch ||
           normalizeMenuName(row.menuName).includes(normalizedSearch)),
     );
-
-    if (period === 'custom') {
-      rows = rows.filter(
-        (row) =>
-          (!startDate || row.date >= startDate) &&
-          (!endDate || row.date <= endDate),
-      );
-    } else if (period === '7days' || period === '30days') {
-      const uniqueDates = Array.from(
-        new Set(rows.map((row) => row.date)),
-      )
-        .sort()
-        .reverse();
-      const limit = period === '7days' ? 7 : 30;
-      const selectedDates = new Set(uniqueDates.slice(0, limit));
-      rows = rows.filter((row) => selectedDates.has(row.date));
-    }
-
-    return rows;
   }, [
     category,
-    endDate,
     menuSearch,
     operationalStatus,
-    period,
-    startDate,
     summary.tableData,
   ]);
 
+  // Grafik tetap menggabungkan data aktual dan proyeksi.
+  // Aktual diambil dari riwayat penjualan, bukan dari tabel proyeksi.
   const filteredChartData = useMemo<ChartDatum[]>(() => {
     const chartMap = new Map<
       string,
@@ -469,8 +440,49 @@ export default function DemoForecasting({
       }
     >();
 
+    const normalizedSearch = normalizeMenuName(menuSearch);
+
+    salesData?.sales.forEach((sale) => {
+      const saleCategory = getMenuCategory(sale.menuName);
+
+      if (
+        category !== 'all' &&
+        saleCategory !== category
+      ) {
+        return;
+      }
+
+      if (
+        normalizedSearch &&
+        !normalizeMenuName(sale.menuName).includes(normalizedSearch)
+      ) {
+        return;
+      }
+
+      const date = sale.date.slice(0, 10);
+
+      const current = chartMap.get(date) ?? {
+        date,
+        actualQuantity: 0,
+        forecastQuantity: 0,
+        actualRevenue: 0,
+        forecastRevenue: 0,
+        hasActualQuantity: false,
+        hasForecastQuantity: false,
+        hasActualRevenue: false,
+        hasForecastRevenue: false,
+      };
+
+      current.actualQuantity += sale.quantity;
+      current.actualRevenue += sale.revenue;
+      current.hasActualQuantity = true;
+      current.hasActualRevenue = true;
+
+      chartMap.set(date, current);
+    });
+
     filteredTableData.forEach((row) => {
-      const actualCurrent = chartMap.get(row.date) ?? {
+      const current = chartMap.get(row.date) ?? {
         date: row.date,
         actualQuantity: 0,
         forecastQuantity: 0,
@@ -482,53 +494,17 @@ export default function DemoForecasting({
         hasForecastRevenue: false,
       };
 
-      if (row.actualQuantity !== null) {
-        actualCurrent.actualQuantity += row.actualQuantity;
-        actualCurrent.hasActualQuantity = true;
-      }
-
       if (row.forecastQuantity !== null) {
-        const forecastCurrent = chartMap.get(row.date) ?? {
-          date: row.date,
-          actualQuantity: 0,
-          forecastQuantity: 0,
-          actualRevenue: 0,
-          forecastRevenue: 0,
-          hasActualQuantity: false,
-          hasForecastQuantity: false,
-          hasActualRevenue: false,
-          hasForecastRevenue: false,
-        };
-
-        forecastCurrent.forecastQuantity += row.forecastQuantity;
-        forecastCurrent.hasForecastQuantity = true;
-        chartMap.set(row.date, forecastCurrent);
-      }
-
-      if (row.actualRevenue !== null) {
-        actualCurrent.actualRevenue += row.actualRevenue;
-        actualCurrent.hasActualRevenue = true;
+        current.forecastQuantity += row.forecastQuantity;
+        current.hasForecastQuantity = true;
       }
 
       if (row.forecastRevenue !== null) {
-        const forecastCurrent = chartMap.get(row.date) ?? {
-          date: row.date,
-          actualQuantity: 0,
-          forecastQuantity: 0,
-          actualRevenue: 0,
-          forecastRevenue: 0,
-          hasActualQuantity: false,
-          hasForecastQuantity: false,
-          hasActualRevenue: false,
-          hasForecastRevenue: false,
-        };
-
-        forecastCurrent.forecastRevenue += row.forecastRevenue;
-        forecastCurrent.hasForecastRevenue = true;
-        chartMap.set(row.date, forecastCurrent);
+        current.forecastRevenue += row.forecastRevenue;
+        current.hasForecastRevenue = true;
       }
 
-      chartMap.set(row.date, actualCurrent);
+      chartMap.set(row.date, current);
     });
 
     return Array.from(chartMap.values())
@@ -548,14 +524,11 @@ export default function DemoForecasting({
           : null,
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
-  }, [filteredTableData]);
+  }, [category, filteredTableData, menuSearch, salesData]);
 
   const applyFilters = () => {
     setMenuSearch(draftMenuSearch);
     setCategory(draftCategory);
-    setPeriod(draftPeriod);
-    setStartDate(draftStartDate);
-    setEndDate(draftEndDate);
     setOperationalStatus(draftOperationalStatus);
     setDetailMetric(draftDetailMetric);
     setFilterNotice(true);
@@ -608,30 +581,21 @@ export default function DemoForecasting({
     <div className="forecast-content">
       <section className="forecast-status-row">
         <div className="forecast-status-chip">
-          <span className="forecast-status-dot" />
-          Data Demo Hasil Riset Data Science
-        </div>
-        <div className="forecast-status-chip">
           <CalendarDays size={14} />
           Periode proyeksi: {summary.forecastPeriod}
         </div>
+
         <div className="forecast-status-chip">
           <Activity size={14} />
           Model: {summary.modelNames.join(', ') || 'Tidak tersedia'}
         </div>
-        {salesError && (
-          <div className="forecast-status-chip forecast-status-chip--warning">
-            <TriangleAlert size={14} />
-            Data aktual tidak dapat dimuat
-          </div>
-        )}
-
-        {filterNotice && (
-          <div className="forecast-filter-notice" role="status">
-            Berhasil menerapkan filter.
-          </div>
-        )}
       </section>
+
+      {filterNotice && (
+        <div className="forecast-filter-notice" role="status">
+          Berhasil menerapkan filter.
+        </div>
+      )}
 
       {salesError && (
         <div className="forecast-inline-warning" role="alert">
@@ -642,6 +606,7 @@ export default function DemoForecasting({
 
       <div className="forecast-section-toolbar">
         <p>Ringkasan proyeksi permintaan menu selama 7 hari</p>
+
         <button
           type="button"
           onClick={onRefresh}
@@ -655,7 +620,10 @@ export default function DemoForecasting({
       <section className="forecast-filter-panel forecast-filter-panel--top">
         <div className="forecast-filter-grid">
           <div className="forecast-filter-field">
-            <label htmlFor="forecast-menu-search">Cari Nama Menu</label>
+            <label htmlFor="forecast-menu-search">
+              Cari Nama Menu
+            </label>
+
             <input
               id="forecast-menu-search"
               type="search"
@@ -666,6 +634,7 @@ export default function DemoForecasting({
                 setDraftMenuSearch(event.target.value)
               }
             />
+
             <datalist id="forecast-menu-options">
               {summary.menuNames.map((menuName) => (
                 <option key={menuName} value={menuName} />
@@ -677,6 +646,7 @@ export default function DemoForecasting({
             <label htmlFor="forecast-operational-status">
               Tindakan Operasional
             </label>
+
             <select
               id="forecast-operational-status"
               value={draftOperationalStatus}
@@ -699,6 +669,7 @@ export default function DemoForecasting({
             <label htmlFor="forecast-detail-metric">
               Tampilan Rincian
             </label>
+
             <select
               id="forecast-detail-metric"
               value={draftDetailMetric}
@@ -715,7 +686,10 @@ export default function DemoForecasting({
           </div>
 
           <div className="forecast-filter-field">
-            <label htmlFor="forecast-category">Kategori Menu</label>
+            <label htmlFor="forecast-category">
+              Kategori Menu
+            </label>
+
             <select
               id="forecast-category"
               value={draftCategory}
@@ -736,52 +710,7 @@ export default function DemoForecasting({
               <option value="uncategorized">Uncategorized</option>
             </select>
           </div>
-
-          <div className="forecast-filter-field">
-            <label htmlFor="forecast-period">Periode</label>
-            <select
-              id="forecast-period"
-              value={draftPeriod}
-              onChange={(event) =>
-                setDraftPeriod(event.target.value as ForecastPeriod)
-              }
-            >
-              <option value="all">Semua Periode</option>
-              <option value="7days">7 Hari Terakhir</option>
-              <option value="30days">30 Hari Terakhir</option>
-              <option value="custom">Rentang Kustom</option>
-            </select>
-          </div>
         </div>
-
-        {draftPeriod === 'custom' && (
-          <div className="forecast-filter-grid forecast-filter-grid--custom">
-            <div className="forecast-filter-field">
-              <label htmlFor="forecast-start-date">Dari Tanggal</label>
-              <input
-                id="forecast-start-date"
-                type="date"
-                value={draftStartDate}
-                max={draftEndDate || undefined}
-                onChange={(event) =>
-                  setDraftStartDate(event.target.value)
-                }
-              />
-            </div>
-            <div className="forecast-filter-field">
-              <label htmlFor="forecast-end-date">Sampai Tanggal</label>
-              <input
-                id="forecast-end-date"
-                type="date"
-                value={draftEndDate}
-                min={draftStartDate || undefined}
-                onChange={(event) =>
-                  setDraftEndDate(event.target.value)
-                }
-              />
-            </div>
-          </div>
-        )}
 
         <div className="forecast-filter-actions">
           <button
@@ -799,12 +728,22 @@ export default function DemoForecasting({
           const Icon = card.icon;
 
           return (
-            <article className="forecast-summary-card" key={card.title}>
+            <article
+              className="forecast-summary-card"
+              key={card.title}
+            >
               <div className="forecast-summary-icon">
                 <Icon size={20} />
               </div>
-              <p className="forecast-summary-title">{card.title}</p>
-              <h2 className="forecast-summary-value">{card.value}</h2>
+
+              <p className="forecast-summary-title">
+                {card.title}
+              </p>
+
+              <h2 className="forecast-summary-value">
+                {card.value}
+              </h2>
+
               <p className="forecast-summary-description">
                 {card.description}
               </p>
@@ -819,14 +758,16 @@ export default function DemoForecasting({
             <div>
               <h2>Tren Permintaan</h2>
               <p>
-                Jumlah porsi aktual 30 hari terakhir dan proyeksi 7 hari
+                Jumlah porsi aktual dan proyeksi 7 hari ke depan
               </p>
             </div>
+
             <div className="forecast-chart-legend">
               <span className="forecast-chart-legend-item">
                 <i className="forecast-chart-legend--actual" />
                 Aktual
               </span>
+
               <span className="forecast-chart-legend-item">
                 <i className="forecast-chart-legend--forecast" />
                 Proyeksi
@@ -845,6 +786,7 @@ export default function DemoForecasting({
                   strokeDasharray="3 3"
                   vertical={false}
                 />
+
                 <XAxis
                   dataKey="date"
                   tickFormatter={(value: string) => formatDate(value)}
@@ -852,6 +794,7 @@ export default function DemoForecasting({
                   axisLine={false}
                   tickLine={false}
                 />
+
                 <YAxis
                   tick={{ fill: '#54816d', fontSize: 12 }}
                   axisLine={false}
@@ -863,13 +806,17 @@ export default function DemoForecasting({
                     position: 'insideLeft',
                   }}
                 />
+
                 <Tooltip
-                  labelFormatter={(value) => formatDate(String(value), true)}
+                  labelFormatter={(value) =>
+                    formatDate(String(value), true)
+                  }
                   formatter={(value, name) => [
                     `${numberFormat(Number(value))} porsi`,
                     name === 'actualQuantity' ? 'Aktual' : 'Proyeksi',
                   ]}
                 />
+
                 <Line
                   type="monotone"
                   dataKey="actualQuantity"
@@ -880,6 +827,7 @@ export default function DemoForecasting({
                   dot={{ r: 3, fill: '#087b4b' }}
                   activeDot={{ r: 6 }}
                 />
+
                 <Line
                   type="monotone"
                   dataKey="forecastQuantity"
@@ -900,14 +848,16 @@ export default function DemoForecasting({
             <div>
               <h2>Tren Omzet</h2>
               <p>
-                Omzet aktual 30 hari terakhir dan perkiraan omzet proyeksi
+                Omzet aktual dan perkiraan omzet proyeksi 7 hari ke depan
               </p>
             </div>
+
             <div className="forecast-chart-legend">
               <span className="forecast-chart-legend-item">
                 <i className="forecast-chart-legend--actual" />
                 Aktual
               </span>
+
               <span className="forecast-chart-legend-item">
                 <i className="forecast-chart-legend--forecast" />
                 Proyeksi
@@ -926,6 +876,7 @@ export default function DemoForecasting({
                   strokeDasharray="3 3"
                   vertical={false}
                 />
+
                 <XAxis
                   dataKey="date"
                   tickFormatter={(value: string) => formatDate(value)}
@@ -933,6 +884,7 @@ export default function DemoForecasting({
                   axisLine={false}
                   tickLine={false}
                 />
+
                 <YAxis
                   tick={{ fill: '#54816d', fontSize: 12 }}
                   axisLine={false}
@@ -941,13 +893,17 @@ export default function DemoForecasting({
                     `Rp${numberFormat(value / 1000)}rb`
                   }
                 />
+
                 <Tooltip
-                  labelFormatter={(value) => formatDate(String(value), true)}
+                  labelFormatter={(value) =>
+                    formatDate(String(value), true)
+                  }
                   formatter={(value, name) => [
                     formatCurrency(Number(value)),
                     name === 'actualRevenue' ? 'Aktual' : 'Proyeksi',
                   ]}
                 />
+
                 <Line
                   type="monotone"
                   dataKey="actualRevenue"
@@ -958,6 +914,7 @@ export default function DemoForecasting({
                   dot={{ r: 3, fill: '#087b4b' }}
                   activeDot={{ r: 6 }}
                 />
+
                 <Line
                   type="monotone"
                   dataKey="forecastRevenue"
@@ -977,17 +934,17 @@ export default function DemoForecasting({
       <section className="forecast-panel">
         <div className="forecast-panel-heading">
           <div>
-            <h2>Rincian Permintaan</h2>
+            <h2>Rincian Permintaan 7 Hari</h2>
             <p>
-              Tabel detail per menu dengan data aktual 30 hari terakhir
-              dan proyeksi 7 hari
+              Rincian menu berdasarkan hasil proyeksi 7 hari ke depan.
+              Data aktual ditampilkan jika tersedia pada tanggal yang sama.
             </p>
           </div>
         </div>
 
         <p className="forecast-filter-result">
           Menampilkan <strong>{filteredTableData.length}</strong> baris
-          dari <strong>{summary.tableData.length}</strong> data rincian.
+          dari <strong>{summary.tableData.length}</strong> data proyeksi.
         </p>
 
         <div className="forecast-table-scroll">
@@ -998,29 +955,36 @@ export default function DemoForecasting({
                 <th>Nama Menu</th>
                 <th>Kategori Menu</th>
                 <th>Model Digunakan</th>
-                <th>Data Penjualan</th>
+
                 {detailMetric !== 'revenue' && (
                   <>
-                    <th className="text-right">Proyeksi porsi</th>
-                    <th className="text-right">Aktual porsi</th>
+                    <th className="text-right">Proyeksi Porsi</th>
+                    <th className="text-right">Aktual Porsi</th>
                   </>
                 )}
+
                 {detailMetric !== 'portion' && (
                   <>
-                    <th className="text-right">Proyeksi omzet</th>
-                    <th className="text-right">Aktual omzet</th>
+                    <th className="text-right">Proyeksi Omzet</th>
+                    <th className="text-right">Aktual Omzet</th>
                   </>
                 )}
+
                 <th>Rekomendasi Stok Dapur</th>
                 <th>Tindakan Operasional</th>
                 <th>Aksi</th>
               </tr>
             </thead>
+
             <tbody>
               {filteredTableData.map((row) => (
                 <tr key={`${row.date}-${row.menuName}`}>
                   <td>{formatDate(row.date, true)}</td>
-                  <td className="forecast-menu-name">{row.menuName}</td>
+
+                  <td className="forecast-menu-name">
+                    {row.menuName}
+                  </td>
+
                   <td>
                     <span
                       className={`forecast-category forecast-category--${row.category}`}
@@ -1028,12 +992,9 @@ export default function DemoForecasting({
                       {getCategoryLabel(row.category)}
                     </span>
                   </td>
+
                   <td>{row.modelUsed || 'Tidak tersedia'}</td>
-                  <td>
-                    {row.actualQuantity !== null
-                      ? `${numberFormat(row.actualQuantity)} porsi`
-                      : 'Belum ada penjualan'}
-                  </td>
+
                   {detailMetric !== 'revenue' && (
                     <>
                       <td className="text-right forecast-quantity">
@@ -1041,13 +1002,15 @@ export default function DemoForecasting({
                           ? numberFormat(row.forecastQuantity)
                           : 'Tidak tersedia'}
                       </td>
+
                       <td className="text-right forecast-quantity">
                         {row.actualQuantity !== null
                           ? numberFormat(row.actualQuantity)
-                          : 'Tidak tersedia'}
+                          : 'Belum tersedia'}
                       </td>
                     </>
                   )}
+
                   {detailMetric !== 'portion' && (
                     <>
                       <td className="text-right">
@@ -1055,14 +1018,17 @@ export default function DemoForecasting({
                           ? formatCurrency(row.forecastRevenue)
                           : 'Tidak tersedia'}
                       </td>
+
                       <td className="text-right">
                         {row.actualRevenue !== null
                           ? formatCurrency(row.actualRevenue)
-                          : 'Tidak tersedia'}
+                          : 'Belum tersedia'}
                       </td>
                     </>
                   )}
+
                   <td>{row.kitchenStockRecommendation}</td>
+
                   <td>
                     <span
                       className={`forecast-operational-action forecast-operational-action--${row.operationalStatus}`}
@@ -1071,12 +1037,17 @@ export default function DemoForecasting({
                         ? 'Aman'
                         : row.operationalStatus === 'darurat'
                           ? 'Darurat'
-                          : `Perlu Dipersiapkan (${numberFormat(row.preparationQuantity)} porsi)`}
+                          : `Perlu Dipersiapkan (${numberFormat(
+                              row.preparationQuantity,
+                            )} porsi)`}
                     </span>
                   </td>
+
                   <td>
                     <Link
-                      href={`/forecasting/${encodeURIComponent(row.menuName)}?date=${encodeURIComponent(row.date)}`}
+                      href={`/forecasting/${encodeURIComponent(
+                        row.menuName,
+                      )}?date=${encodeURIComponent(row.date)}`}
                       className="forecast-detail-link"
                     >
                       Lihat Rincian
@@ -1089,16 +1060,16 @@ export default function DemoForecasting({
 
           {filteredTableData.length === 0 && (
             <p className="forecast-table-empty">
-              Tidak ada data yang sesuai dengan filter.
+              Tidak ada data proyeksi yang sesuai dengan filter.
             </p>
           )}
         </div>
 
         <p className="forecast-table-note">
-          Perkiraan omzet proyeksi dihitung dari rata-rata omzet aktual per
-          porsi. Estimasi kerugian food waste menggunakan asumsi 10% dari
-          jumlah permintaan proyeksi. Data aktual akan tampil jika tersedia
-          pada periode 30 hari terakhir.
+          Tabel ini hanya menampilkan data proyeksi untuk periode 7 hari
+          ke depan. Data aktual merupakan pembanding dari penjualan pada
+          tanggal dan menu yang sama. Estimasi kerugian food waste
+          menggunakan asumsi 10% dari omzet proyeksi.
         </p>
       </section>
     </div>

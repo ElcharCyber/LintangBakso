@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useMemo } from 'react';
@@ -36,6 +37,18 @@ const formatCurrency = (value: number) =>
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(value);
+
+const formatAxisCurrency = (value: number) => {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toLocaleString('id-ID', {
+      maximumFractionDigits: 1,
+    })} jt`;
+  }
+
+  return `${(value / 1_000).toLocaleString('id-ID', {
+    maximumFractionDigits: 0,
+  })} rb`;
+};
 
 export default function SalesAnalytics({
   data,
@@ -85,23 +98,32 @@ export default function SalesAnalytics({
       }));
   }, [data]);
 
+  // Distribusi omzet berdasarkan setiap tanggal penjualan.
   const dailySales = useMemo(() => {
     const grouped = new Map<string, number>();
 
     (data?.sales ?? []).forEach((sale) => {
-      grouped.set(sale.date, (grouped.get(sale.date) ?? 0) + sale.revenue);
+      grouped.set(
+        sale.date,
+        (grouped.get(sale.date) ?? 0) + sale.revenue,
+      );
     });
 
     return Array.from(grouped.entries())
-      .map(([date, revenue]) => ({
-        date,
-        label: new Intl.DateTimeFormat('id-ID', {
-          day: '2-digit',
-          month: 'short',
-          timeZone: 'Asia/Jakarta',
-        }).format(new Date(`${date}T00:00:00+07:00`)),
-        revenue,
-      }))
+      .map(([date, revenue]) => {
+        const parsedDate = new Date(`${date}T00:00:00+07:00`);
+
+        return {
+          date,
+          label: new Intl.DateTimeFormat('id-ID', {
+            weekday: 'short',
+            day: '2-digit',
+            month: 'short',
+            timeZone: 'Asia/Jakarta',
+          }).format(parsedDate),
+          revenue,
+        };
+      })
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [data]);
 
@@ -110,110 +132,135 @@ export default function SalesAnalytics({
 
   return (
     <div className="sales-analytics">
+      {/* TOP MENU OMZET */}
+      <section className="dashboard-card sales-analytics-card">
+        <div className="sales-analytics-header">
+          <div>
+            <h2 className="dashboard-card-title">
+              Top Menu Omzet
+            </h2>
+            <p className="dashboard-description">
+              10 menu dengan omzet tertinggi
+            </p>
+          </div>
+
+          <span className="dashboard-badge">
+            {loading ? 'Memuat Data' : 'Data Aktual'}
+          </span>
+        </div>
+
+        <div className="sales-top-menu-chart">
+          {hasMenuData ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={menuPerformance.slice(0, 15)}
+                margin={{ top: 12, right: 12, left: 0, bottom: 8 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="#E5E7EB"
+                />
+
+                <XAxis
+                  dataKey="menuName"
+                  interval={0}
+                  height={60}
+                  tick={{ fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+
+                <YAxis
+                  tickFormatter={formatAxisCurrency}
+                  tick={{ fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={55}
+                />
+
+                <Tooltip
+                  formatter={(value) => formatCurrency(Number(value))}
+                />
+
+                <Bar
+                  dataKey="revenue"
+                  name="Omzet"
+                  fill="#0A6C44"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={38}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="dashboard-empty">
+              {loading
+                ? 'Memuat data menu...'
+                : 'Data menu belum tersedia.'}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* DISTRIBUSI PENJUALAN DAN JAM PUNCAK */}
       <div className="owner-dashboard-grid owner-dashboard-grid--two">
         <section className="dashboard-card sales-analytics-card">
           <div className="sales-analytics-header">
             <div>
               <h2 className="dashboard-card-title">
-                Top Menu Omzet
+                Distribusi Penjualan per Hari
               </h2>
               <p className="dashboard-description">
-                10 menu dengan omzet tertinggi
+                Total omzet berdasarkan tanggal penjualan
               </p>
             </div>
+
             <span className="dashboard-badge">
               {loading ? 'Memuat Data' : 'Data Aktual'}
             </span>
           </div>
 
-          <div className="sales-top-menu-chart">
-            {hasMenuData ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={menuPerformance.slice(0, 10)}
-                  layout="vertical"
-                  margin={{ top: 8, right: 16, left: 10, bottom: 8 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tickFormatter={(value) =>
-                      `${Number(value) / 1000} rb`
-                    }
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="menuName"
-                    width={115}
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 14 }}
-                  />
-                  <Tooltip
-                    formatter={(value) =>
-                      formatCurrency(Number(value))
-                    }
-                  />
-                  <Bar
-                    dataKey="revenue"
-                    fill="#0A6C44"
-                    radius={[0, 6, 6, 0]}
-                    maxBarSize={28}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="dashboard-empty">
-                {loading
-                  ? 'Memuat data menu...'
-                  : 'Data menu belum tersedia.'}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="dashboard-card sales-analytics-card">
-          <div className="sales-analytics-header">
-            <div>
-              <h2 className="dashboard-card-title">
-                Distribusi Penjualan Per Hari
-              </h2>
-              <p className="dashboard-description">
-                Omzet aktual berdasarkan tanggal penjualan
-              </p>
-            </div>
-          </div>
-
           <div className="sales-daily-chart">
             {hasDailyData ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dailySales}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <BarChart
+                  data={dailySales}
+                  margin={{ top: 12, right: 12, left: 0, bottom: 8 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#E5E7EB"
+                  />
+
                   <XAxis
                     dataKey="label"
+                    interval={0}
+                    height={48}
                     tickLine={false}
                     axisLine={false}
-                    tick={{ fontSize: 14 }}
+                    tick={{ fontSize: 11 }}
                   />
+
                   <YAxis
-                    tickFormatter={(value) =>
-                      `${Number(value) / 1000} rb`
-                    }
+                    tickFormatter={formatAxisCurrency}
+                    tick={{ fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
+                    width={55}
                   />
+
                   <Tooltip
-                    formatter={(value) =>
-                      formatCurrency(Number(value))
-                    }
+                    formatter={(value) => formatCurrency(Number(value))}
+                    labelFormatter={(label) => `Tanggal: ${label}`}
                   />
+
                   <Bar
                     dataKey="revenue"
-                    fill="#DC2626"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={42}
+                    name="Omzet"
+                    fill="#0A6C44"
+                    radius={[5, 5, 0, 0]}
+                    maxBarSize={38}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -226,8 +273,11 @@ export default function SalesAnalytics({
             )}
           </div>
         </section>
+
+        <PeakHoursChart data={data} loading={loading} />
       </div>
 
+      {/* KINERJA PRODUK */}
       <section className="dashboard-card sales-analytics-card">
         <div className="sales-analytics-header">
           <div>
@@ -238,6 +288,7 @@ export default function SalesAnalytics({
               Peringkat menu berdasarkan omzet tertinggi
             </p>
           </div>
+
           <span className="dashboard-badge">
             Semua Menu · Scroll untuk melihat lainnya
           </span>
@@ -256,6 +307,7 @@ export default function SalesAnalytics({
                 <th>Status</th>
               </tr>
             </thead>
+
             <tbody>
               {menuPerformance.map((item, index) => (
                 <tr key={`${item.menuName}-${index}`}>
@@ -279,10 +331,10 @@ export default function SalesAnalytics({
         </div>
       </section>
 
-      <div className="owner-dashboard-grid owner-dashboard-grid--three">
+      {/* METODE PEMBAYARAN DAN SALURAN PENJUALAN */}
+      <div className="owner-dashboard-grid owner-dashboard-grid--two">
         <PaymentMethodChart data={data} loading={loading} />
         <SalesChannelChart data={data} loading={loading} />
-        <PeakHoursChart data={data} loading={loading} />
       </div>
     </div>
   );

@@ -1,4 +1,13 @@
-﻿'use client';
+﻿
+'use client';
+
+import {
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+} from 'recharts';
 
 import type { SalesData } from '@/lib/types';
 
@@ -7,27 +16,35 @@ interface PaymentMethodChartProps {
   loading: boolean;
 }
 
+const colors = ['#0A6C44', '#EAB308', '#DC2626'];
+
 export default function PaymentMethodChart({
   data,
   loading,
 }: PaymentMethodChartProps) {
-  const methodCounts = new Map<string, number>();
+  const counts = new Map<string, number>();
 
   for (const sale of data?.sales ?? []) {
-    if (!sale.paymentMethod) continue;
-    methodCounts.set(
-      sale.paymentMethod,
-      (methodCounts.get(sale.paymentMethod) ?? 0) + 1,
-    );
+    const method = sale.paymentMethod?.trim();
+    if (!method) continue;
+
+    counts.set(method, (counts.get(method) ?? 0) + 1);
   }
 
-  const methods = Array.from(methodCounts.entries()).sort(
-    (a, b) => b[1] - a[1],
-  );
-  const totalTransactions = methods.reduce(
-    (sum, [, count]) => sum + count,
+  const methodData = Array.from(counts.entries())
+    .map(([name, value], index) => ({
+      name,
+      value,
+      color: colors[index % colors.length],
+    }))
+    .sort((a, b) => b.value - a.value);
+
+  const total = methodData.reduce(
+    (sum, item) => sum + item.value,
     0,
   );
+
+  const hasData = total > 0;
 
   return (
     <section className="dashboard-card">
@@ -36,33 +53,44 @@ export default function PaymentMethodChart({
           <h2 className="dashboard-card-title payment-chart-title">
             Metode Pembayaran
           </h2>
-
           <p className="dashboard-description payment-chart-description">
             Distribusi transaksi berdasarkan pembayaran
           </p>
         </div>
 
         <span className="dashboard-badge">
-          {loading
-            ? 'Memuat Data'
-            : totalTransactions > 0
-              ? 'Data Aktual'
-              : 'Belum Tersedia'}
+          {loading ? 'Memuat Data' : hasData ? 'Data Aktual' : 'Belum Ada Data'}
         </span>
       </div>
 
       <div className="category-chart-plot">
-        {totalTransactions > 0 ? (
-          <div className="dashboard-empty">
-            {methods.map(([method, count]) => (
-              <p key={method}>
-                {method}: {count} transaksi
-              </p>
-            ))}
-          </div>
+        {hasData ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={methodData}
+                dataKey="value"
+                nameKey="name"
+                innerRadius={65}
+                outerRadius={95}
+                paddingAngle={3}
+              >
+                {methodData.map((item) => (
+                  <Cell key={item.name} fill={item.color} />
+                ))}
+              </Pie>
+
+              <Tooltip
+                formatter={(value) => [
+                  `${Number(value).toLocaleString('id-ID')} transaksi`,
+                  'Jumlah',
+                ]}
+              />
+            </PieChart>
+          </ResponsiveContainer>
         ) : (
           <div className="dashboard-empty">
-            <p>Data metode pembayaran belum tersedia.</p>
+            {loading ? 'Memuat data pembayaran...' : 'Data pembayaran belum tersedia.'}
           </div>
         )}
 
@@ -70,18 +98,25 @@ export default function PaymentMethodChart({
           <span className="category-chart-center-label">
             Total Transaksi
           </span>
-
           <span className="payment-chart-center-value">
-            {totalTransactions || '—'}
+            {hasData ? total.toLocaleString('id-ID') : '—'}
           </span>
         </div>
       </div>
 
       <div className="category-chart-legend">
-        {methods.map(([method, count]) => (
-          <div key={method} className="category-chart-legend-row">
-            <span className="dashboard-chart-label">{method}</span>
-            <span className="payment-chart-legend-value">{count}</span>
+        {methodData.map((item) => (
+          <div key={item.name} className="category-chart-legend-row">
+            <div className="category-chart-legend-label">
+              <span
+                className="category-chart-legend-dot"
+                style={{ backgroundColor: item.color }}
+              />
+              <span className="dashboard-chart-label">{item.name}</span>
+            </div>
+            <span className="payment-chart-legend-value">
+              {item.value.toLocaleString('id-ID')}
+            </span>
           </div>
         ))}
       </div>

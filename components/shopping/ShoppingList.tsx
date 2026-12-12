@@ -9,26 +9,43 @@ import {
   ClipboardList,
   RefreshCw,
   ShoppingBasket,
+  Utensils,
+  TrendingUp,
 } from 'lucide-react';
 
-import type { ShoppingListData } from '@/lib/types';
+import type {
+  ShoppingListData,
+  ForecastingData,
+} from '@/lib/types';
+
 import {
   formatCurrency,
   formatNumber,
   formatDate,
 } from '@/lib/utils';
-import { updateShoppingItemStatus } from '@/lib/services/shopping.service';
+
+import {
+  updateShoppingItemStatus,
+} from '@/lib/services/shopping.service';
 
 interface ShoppingListProps {
   data: ShoppingListData;
+  forecastingData?: ForecastingData | null;
   onSuccess?: () => void;
   previewMode?: boolean;
 }
 
 type ShoppingTab = 'tomorrow' | 'history';
 
+interface MenuPreparation {
+  menuId: string;
+  menuName: string;
+  totalQuantity: number;
+}
+
 export default function ShoppingList({
   data,
+  forecastingData,
   onSuccess,
   previewMode = false,
 }: ShoppingListProps) {
@@ -38,7 +55,6 @@ export default function ShoppingList({
   });
 
   // Sinkronisasi state ketika data dari parent berubah.
-  // React akan melakukan render ulang sebelum menampilkan hasilnya.
   if (itemsState.sourceItems !== data.items) {
     setItemsState({
       sourceItems: data.items,
@@ -56,14 +72,88 @@ export default function ShoppingList({
     String(data.totalEstimatedCost),
   );
 
-  const purchasedCount = items.filter((item) => item.isPurchased).length;
+  // =========================================================
+  // FORECASTING: RENCANA PERSIAPAN MENU 7 HARI
+  // =========================================================
+
+  const menuPreparations: MenuPreparation[] = [];
+
+  if (forecastingData?.forecasts) {
+    const menuMap = new Map<string, MenuPreparation>();
+
+    forecastingData.forecasts.forEach((day) => {
+      day.items.forEach((item) => {
+        if (!item.menuId || !item.menuName) {
+          return;
+        }
+
+        const existing = menuMap.get(item.menuId);
+
+        if (existing) {
+          existing.totalQuantity += item.predictedQuantity;
+        } else {
+          menuMap.set(item.menuId, {
+            menuId: item.menuId,
+            menuName: item.menuName,
+            totalQuantity: item.predictedQuantity,
+          });
+        }
+      });
+    });
+
+    menuPreparations.push(
+      ...Array.from(menuMap.values()).sort(
+        (a, b) => b.totalQuantity - a.totalQuantity,
+      ),
+    );
+  }
+
+  const totalPreparationQuantity = menuPreparations.reduce(
+    (total, item) => total + item.totalQuantity,
+    0,
+  );
+
+  const forecastDates =
+    forecastingData?.forecasts
+      .map((day) => day.date)
+      .filter(Boolean) ?? [];
+
+  const forecastStartDate = forecastDates.length
+    ? forecastDates.reduce((a, b) => (a < b ? a : b))
+    : null;
+
+  const forecastEndDate = forecastDates.length
+    ? forecastDates.reduce((a, b) => (a > b ? a : b))
+    : null;
+
+  const formatForecastDate = (date: string) =>
+    new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date(`${date.slice(0, 10)}T00:00:00`));
+
+  // =========================================================
+  // SMART PURCHASING
+  // =========================================================
+
+  const purchasedCount = items.filter(
+    (item) => item.isPurchased,
+  ).length;
+
   const remainingCount = items.length - purchasedCount;
+
   const progress =
-    items.length > 0 ? (purchasedCount / items.length) * 100 : 0;
+    items.length > 0
+      ? (purchasedCount / items.length) * 100
+      : 0;
+
   const budget = Number(budgetInput) || 0;
   const budgetDifference = budget - data.totalEstimatedCost;
+
   const underBudget =
     budgetDifference > 0 ? budgetDifference : 0;
+
   const overBudget =
     budgetDifference < 0 ? Math.abs(budgetDifference) : 0;
 
@@ -72,19 +162,23 @@ export default function ShoppingList({
     isPurchased: boolean,
   ) => {
     setErrorMessage('');
+
     setLoadingItems((previous) => [...previous, itemId]);
 
     if (previewMode) {
       setItemsState((current) => ({
         ...current,
         items: current.items.map((item) =>
-          item.id === itemId ? { ...item, isPurchased } : item,
+          item.id === itemId
+            ? { ...item, isPurchased }
+            : item,
         ),
       }));
 
       setLoadingItems((previous) =>
         previous.filter((id) => id !== itemId),
       );
+
       return;
     }
 
@@ -94,7 +188,9 @@ export default function ShoppingList({
       setItemsState((current) => ({
         ...current,
         items: current.items.map((item) =>
-          item.id === itemId ? { ...item, isPurchased } : item,
+          item.id === itemId
+            ? { ...item, isPurchased }
+            : item,
         ),
       }));
 
@@ -113,7 +209,9 @@ export default function ShoppingList({
   };
 
   const handleMarkAllPurchased = async () => {
-    const remainingItems = items.filter((item) => !item.isPurchased);
+    const remainingItems = items.filter(
+      (item) => !item.isPurchased,
+    );
 
     if (remainingItems.length === 0 || isMarkingAll) {
       return;
@@ -121,7 +219,10 @@ export default function ShoppingList({
 
     setErrorMessage('');
     setIsMarkingAll(true);
-    setLoadingItems(remainingItems.map((item) => item.id));
+
+    setLoadingItems(
+      remainingItems.map((item) => item.id),
+    );
 
     if (previewMode) {
       setItemsState((current) => ({
@@ -134,6 +235,7 @@ export default function ShoppingList({
 
       setLoadingItems([]);
       setIsMarkingAll(false);
+
       return;
     }
 
@@ -166,12 +268,15 @@ export default function ShoppingList({
 
   return (
     <section className="shopping-redesign">
+      {/* HEADER */}
       <div className="shopping-redesign-heading">
         <div>
           <span className="shopping-eyebrow">
             SMART PURCHASING
           </span>
+
           <h2>Daftar Belanja Bahan Baku</h2>
+
           <p>
             Pantau kebutuhan pembelian bahan baku berdasarkan hasil
             forecasting dan persediaan inventaris.
@@ -184,11 +289,149 @@ export default function ShoppingList({
         </div>
       </div>
 
+      {/* RENCANA PERSIAPAN MENU */}
+      <section className="shopping-preparation-section">
+        <div className="shopping-preparation-heading">
+          <div className="shopping-preparation-title">
+            <div className="shopping-stat-icon shopping-stat-icon--green">
+              <Utensils size={21} />
+            </div>
+
+            <div>
+              <span className="shopping-eyebrow">
+                FORECASTING INTEGRATION
+              </span>
+
+              <h3>Rencana Persiapan Menu</h3>
+
+              <p>
+                Estimasi jumlah porsi yang perlu dipersiapkan
+                berdasarkan proyeksi permintaan.
+              </p>
+            </div>
+          </div>
+
+          {forecastingData && (
+            <span className="shopping-forecast-badge">
+              Proyeksi {forecastingData.periodDays} Hari
+            </span>
+          )}
+        </div>
+
+        {forecastingData ? (
+          <>
+            <div className="shopping-preparation-meta">
+              <span>
+                <CalendarDays size={15} />
+                {forecastStartDate && forecastEndDate
+                  ? `${formatForecastDate(forecastStartDate)} – ${formatForecastDate(forecastEndDate)}`
+                  : 'Periode tidak tersedia'}
+              </span>
+
+              <span>
+                Model: {forecastingData.modelUsed || 'Tidak tersedia'}
+              </span>
+            </div>
+
+            <div className="shopping-preparation-total">
+              <div>
+                <span>Total estimasi persiapan</span>
+
+                <strong>
+                  {formatNumber(totalPreparationQuantity)} porsi
+                </strong>
+
+                <small>
+                  Akumulasi seluruh menu selama periode proyeksi
+                </small>
+              </div>
+
+              <div className="shopping-preparation-total-icon">
+                <TrendingUp size={25} />
+              </div>
+            </div>
+
+            {menuPreparations.length > 0 ? (
+              <div className="shopping-preparation-table-wrapper">
+                <table className="shopping-preparation-table">
+                  <thead>
+                    <tr>
+                      <th>Menu</th>
+                      <th className="text-right">
+                        Total Prediksi
+                      </th>
+                      <th className="text-right">
+                        Persentase
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {menuPreparations.map((menu) => {
+                      const percentage =
+                        totalPreparationQuantity > 0
+                          ? (menu.totalQuantity /
+                              totalPreparationQuantity) *
+                            100
+                          : 0;
+
+                      return (
+                        <tr key={menu.menuId}>
+                          <td>
+                            <strong>{menu.menuName}</strong>
+                          </td>
+
+                          <td className="text-right shopping-number-strong">
+                            {formatNumber(menu.totalQuantity)} porsi
+                          </td>
+
+                          <td className="text-right">
+                            {percentage.toFixed(1)}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="shopping-history-empty">
+                <div className="shopping-history-icon">
+                  <Utensils size={26} />
+                </div>
+
+                <h3>Data Proyeksi Menu Kosong</h3>
+
+                <p>
+                  Belum ada menu yang memiliki jumlah prediksi
+                  selama periode ini.
+                </p>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="shopping-history-empty">
+            <div className="shopping-history-icon">
+              <TrendingUp size={26} />
+            </div>
+
+            <h3>Data Forecasting Belum Tersedia</h3>
+
+            <p>
+              Rencana persiapan menu akan ditampilkan setelah
+              data proyeksi tujuh hari berhasil dimuat.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* SUMMARY BAHAN BAKU */}
       <div className="shopping-redesign-summary">
         <article className="shopping-stat-card">
           <div className="shopping-stat-icon shopping-stat-icon--green">
             <ShoppingBasket size={21} />
           </div>
+
           <div>
             <span>Total Bahan Baku</span>
             <strong>{items.length}</strong>
@@ -200,6 +443,7 @@ export default function ShoppingList({
           <div className="shopping-stat-icon shopping-stat-icon--orange">
             <CheckCircle2 size={21} />
           </div>
+
           <div>
             <span>Sudah Dibeli</span>
             <strong>{purchasedCount}</strong>
@@ -211,6 +455,7 @@ export default function ShoppingList({
           <div className="shopping-stat-icon shopping-stat-icon--blue">
             <ClipboardList size={21} />
           </div>
+
           <div>
             <span>Belum Dibeli</span>
             <strong>{remainingCount}</strong>
@@ -219,11 +464,18 @@ export default function ShoppingList({
         </article>
       </div>
 
+      {/* ESTIMASI BIAYA */}
       <div className="shopping-budget-card">
         <div className="shopping-budget-copy">
           <span>Total Estimasi Biaya Belanja</span>
-          <strong>{formatCurrency(data.totalEstimatedCost)}</strong>
-          <small>Perkiraan biaya seluruh kebutuhan pembelian</small>
+
+          <strong>
+            {formatCurrency(data.totalEstimatedCost)}
+          </strong>
+
+          <small>
+            Perkiraan biaya seluruh kebutuhan pembelian
+          </small>
         </div>
 
         <div className="shopping-budget-progress">
@@ -249,16 +501,22 @@ export default function ShoppingList({
         </div>
       </div>
 
+      {/* ANGGARAN */}
       <div className="shopping-budget-comparison">
         <div className="shopping-budget-input">
-          <label htmlFor="shopping-budget">Anggaran Belanja</label>
+          <label htmlFor="shopping-budget">
+            Anggaran Belanja
+          </label>
+
           <input
             id="shopping-budget"
             type="number"
             min="0"
             step="1000"
             value={budgetInput}
-            onChange={(event) => setBudgetInput(event.target.value)}
+            onChange={(event) =>
+              setBudgetInput(event.target.value)
+            }
           />
         </div>
 
@@ -281,6 +539,7 @@ export default function ShoppingList({
         </div>
       )}
 
+      {/* DAFTAR BELANJA DAN RIWAYAT */}
       <div className="shopping-list-panel">
         <div className="shopping-tabs-header">
           <div
@@ -333,10 +592,15 @@ export default function ShoppingList({
                 type="button"
                 className="shopping-complete-button"
                 onClick={() => void handleMarkAllPurchased()}
-                disabled={remainingCount === 0 || isMarkingAll}
+                disabled={
+                  remainingCount === 0 || isMarkingAll
+                }
               >
                 <CheckCircle2 size={16} />
-                {isMarkingAll ? 'Menyimpan...' : 'Tandai Selesai'}
+
+                {isMarkingAll
+                  ? 'Menyimpan...'
+                  : 'Tandai Selesai'}
               </button>
             </div>
           )}
@@ -347,10 +611,12 @@ export default function ShoppingList({
             <div className="shopping-history-icon">
               <ClipboardList size={28} />
             </div>
+
             <h3>Riwayat Belanja Belum Tersedia</h3>
+
             <p>
-              Data riwayat pembelian akan ditampilkan setelah backend
-              menyediakan endpoint riwayat belanja.
+              Data riwayat pembelian akan ditampilkan setelah
+              backend menyediakan endpoint riwayat belanja.
             </p>
           </div>
         ) : items.length === 0 ? (
@@ -358,7 +624,9 @@ export default function ShoppingList({
             <div className="shopping-history-icon">
               <ShoppingBasket size={28} />
             </div>
+
             <h3>Belum Ada Daftar Belanja</h3>
+
             <p>
               Belum ada kebutuhan pembelian bahan baku yang tersedia.
             </p>
@@ -381,7 +649,9 @@ export default function ShoppingList({
 
               <tbody>
                 {items.map((item) => {
-                  const isLoading = loadingItems.includes(item.id);
+                  const isLoading = loadingItems.includes(
+                    item.id,
+                  );
 
                   return (
                     <tr key={item.id}>
@@ -415,7 +685,9 @@ export default function ShoppingList({
                           <input
                             type="checkbox"
                             checked={item.isPurchased}
-                            disabled={isLoading || isMarkingAll}
+                            disabled={
+                              isLoading || isMarkingAll
+                            }
                             onChange={(event) =>
                               void handlePurchasedChange(
                                 item.id,
