@@ -2,8 +2,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
-import { RefreshCw, Upload } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -617,17 +616,9 @@ export default function OwnerDashboard() {
           description="Selamat datang kembali, Owner! Pantau penjualan dan proyeksi bisnis."
           onMenuClick={() => setSidebarOpen((prev) => !prev)}
         />
-
         <div className="owner-dashboard-content">
           {/* Aksi Dashboard */}
           <div className="dashboard-top-actions">
-            <Link
-              href="/sales"
-              className="dashboard-upload-button"
-            >
-              <Upload size={17} />
-              <span>Upload CSV</span>
-            </Link>
 
             <button
               type="button"
@@ -736,7 +727,7 @@ export default function OwnerDashboard() {
             </div>
           </div>
 
-          <div className="owner-dashboard-grid owner-dashboard-grid--three">
+          <div className="owner-dashboard-grid owner-dashboard-grid--two">
             <CategorySalesChart
               data={filteredSalesData}
               loading={salesLoading}
@@ -746,10 +737,15 @@ export default function OwnerDashboard() {
               data={filteredSalesData}
               loading={salesLoading}
             />
+          </div>
+
+          {/* Baris 2: Saluran Penjualan dan Jam Puncak Kunjungan */}
+          <div className="owner-dashboard-grid owner-dashboard-grid--two">
             <SalesChannelChart
               data={filteredSalesData}
               loading={salesLoading}
             />
+
             <PeakHoursChart
               data={filteredSalesData}
               loading={salesLoading}
