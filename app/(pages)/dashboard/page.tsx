@@ -9,16 +9,20 @@ import {
 } from '@/lib/staff-preview';
 
 type DashboardPageProps = {
-  searchParams: Promise<{ preview?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 async function DashboardContent({ searchParams }: DashboardPageProps) {
-  const { preview } = await searchParams;
+  await connection();
+  const resolvedSearchParams = await searchParams;
+  const preview =
+    typeof resolvedSearchParams.preview === 'string'
+      ? resolvedSearchParams.preview
+      : undefined;
 
   // SEMENTARA: buka /dashboard?preview=staff saat `npm run dev`
   // untuk melihat dashboard staf tanpa login dan tanpa backend.
   if (process.env.NODE_ENV === 'development' && preview === 'staff') {
-    await connection();
     return (
       <StaffDashboard
         user={PREVIEW_STAFF_USER}

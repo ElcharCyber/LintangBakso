@@ -50,6 +50,22 @@ type ValidatedSaleRow = {
   revenue: number;
   status: 'sale' | 'refund';
   refund_reason: string | null;
+  payment_method: string;
+  sales_channel: string;
+  visit_hour: number;
+};
+
+type ParsedPendingSaleRow = {
+  matchedMenu?: MenuRecord;
+  pendingMenuKey?: string;
+  sale_date: string;
+  quantity: number;
+  revenue: number;
+  status: 'sale' | 'refund';
+  refund_reason: string | null;
+  payment_method: string;
+  sales_channel: string;
+  visit_hour: number;
 };
 
 const MENU_NAME_HEADERS = [
@@ -125,6 +141,36 @@ const REFUND_REASON_HEADERS = [
   'alasan',
 ] as const;
 
+const PAYMENT_METHOD_HEADERS = [
+  'payment_method',
+  'paymentmethod',
+  'metode_pembayaran',
+] as const;
+
+const SALES_CHANNEL_HEADERS = [
+  'sales_type',
+  'salestype',
+  'sales_channel',
+  'saleschannel',
+  'channel',
+  'saluran_penjualan',
+] as const;
+
+const HOUR_HEADERS = ['hour', 'jam', 'visit_hour'] as const;
+
+const TIME_HEADERS = [
+  'time',
+  'waktu',
+  'transaction_time',
+  'jam_transaksi',
+] as const;
+
+const DATETIME_HEADERS = [
+  'datetime',
+  'date_time',
+  'transaction_datetime',
+] as const;
+
 function findHeaderIndex(
   headerRow: string[],
   candidates: readonly string[],
@@ -158,6 +204,67 @@ function isIgnorableCell(value: string): boolean {
     normalized === 'null' ||
     normalized === 'undefined'
   );
+}
+
+function isIgnorableMenuName(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  return (
+    isIgnorableCell(value) ||
+    normalized === 'custom amount' ||
+    normalized === 'refund'
+  );
+}
+
+function extractOptionalText(raw: string, fallback: string): string {
+  return isIgnorableCell(raw) ? fallback : raw.trim();
+}
+
+function parseHourNumber(raw: string): number {
+  const value = Number.parseInt(raw, 10);
+  return Number.isInteger(value) && value >= 0 && value <= 23 ? value : -1;
+}
+
+function extractVisitHour(
+  rawHour: string,
+  rawTime: string,
+  rawDatetime: string,
+): number {
+  const trimmedHour = rawHour.trim();
+  if (trimmedHour) {
+    if (/^\d{1,2}$/.test(trimmedHour)) {
+      const parsed = parseHourNumber(trimmedHour);
+      if (parsed !== -1) return parsed;
+    }
+    const hourFromColon = /^(\d{1,2})[:.]\d{2}/.exec(trimmedHour);
+    if (hourFromColon) {
+      const parsed = parseHourNumber(hourFromColon[1]);
+      if (parsed !== -1) return parsed;
+    }
+  }
+
+  const trimmedTime = rawTime.trim();
+  if (trimmedTime) {
+    const timeMatch = /(\d{1,2})[:.]\d{2}/.exec(trimmedTime);
+    if (timeMatch) {
+      const parsed = parseHourNumber(timeMatch[1]);
+      if (parsed !== -1) return parsed;
+    }
+    if (/^\d{1,2}$/.test(trimmedTime)) {
+      const parsed = parseHourNumber(trimmedTime);
+      if (parsed !== -1) return parsed;
+    }
+  }
+
+  const trimmedDatetime = rawDatetime.trim();
+  if (trimmedDatetime) {
+    const dtMatch = /(?:[T\s])(\d{1,2})[:.]\d{2}/.exec(trimmedDatetime);
+    if (dtMatch) {
+      const parsed = parseHourNumber(dtMatch[1]);
+      if (parsed !== -1) return parsed;
+    }
+  }
+
+  return -1;
 }
 
 function parseRefundMenuValue(rawName: string): {
@@ -209,58 +316,6 @@ function createMenuCode(menuName: string): string {
     .toUpperCase();
 
   return `AUTO-${hash}`;
-}
-
-async function ensureMenuRecord(
-  supabase: SupabaseServerClient,
-  menuName: string,
-  menuByCode: Map<string, MenuRecord>,
-  menuByName: Map<string, MenuRecord>,
-): Promise<MenuRecord | null> {
-  const normalizedName = normalizeMenuText(menuName);
-  const existing = menuByName.get(normalizedName);
-  if (existing) return existing;
-
-  const code = createMenuCode(menuName);
-  const category = mapCategoryForDatabase(menuName);
-  const { data: inserted, error: insertError } = await supabase
-    .from('menus')
-    .insert({
-      code,
-      name: menuName,
-      category,
-      price: 0,
-      is_active: true,
-    })
-    .select('id, code, name, is_active')
-    .single();
-
-  if (!insertError && inserted) {
-    const record = inserted as MenuRecord;
-    menuByCode.set(normalizeMenuText(record.code), record);
-    menuByName.set(normalizeMenuText(record.name), record);
-    return record;
-  }
-
-  const { data: existingByCode } = await supabase
-    .from('menus')
-    .select('id, code, name, is_active')
-    .eq('code', code)
-    .maybeSingle();
-
-  if (existingByCode) {
-    const record = existingByCode as MenuRecord;
-    menuByCode.set(normalizeMenuText(record.code), record);
-    menuByName.set(normalizeMenuText(record.name), record);
-    return record;
-  }
-
-  console.warn(
-    '[processSalesUpload] Failed to create missing menu:',
-    menuName,
-    insertError,
-  );
-  return null;
 }
 
 function detectCsvDelimiter(firstLine: string): ',' | ';' {
@@ -764,6 +819,11 @@ export async function processSalesUpload({
   const isRefundIdx = findHeaderIndex(headerRow, IS_REFUND_HEADERS);
   const eventTypeIdx = findHeaderIndex(headerRow, EVENT_TYPE_HEADERS);
   const refundReasonIdx = findHeaderIndex(headerRow, REFUND_REASON_HEADERS);
+  const paymentMethodIdx = findHeaderIndex(headerRow, PAYMENT_METHOD_HEADERS);
+  const salesChannelIdx = findHeaderIndex(headerRow, SALES_CHANNEL_HEADERS);
+  const hourIdx = findHeaderIndex(headerRow, HOUR_HEADERS);
+  const timeIdx = findHeaderIndex(headerRow, TIME_HEADERS);
+  const datetimeIdx = findHeaderIndex(headerRow, DATETIME_HEADERS);
 
   const missingColumns: UploadDetail[] = [];
 
@@ -795,7 +855,7 @@ export async function processSalesUpload({
     );
   }
 
-  // 4. Ambil master menus untuk pencocokan nama atau kode menu
+  // 4. Ambil seluruh master menus SEKALI di awal fungsi ke Map<string, MenuRecord>
   const { data: menuRecords, error: menusError } = await supabase
     .from('menus')
     .select('id, code, name, is_active');
@@ -814,16 +874,20 @@ export async function processSalesUpload({
 
   for (const menu of menuRecords) {
     if (menu.code) {
-      menuByCode.set(normalizeMenuText(menu.code), menu);
+      menuByCode.set(menu.code.trim().toLowerCase(), menu);
     }
     if (menu.name) {
-      menuByName.set(normalizeMenuText(menu.name), menu);
+      menuByName.set(menu.name.trim().toLowerCase(), menu);
     }
   }
 
-  // 5. Validasi tiap baris dan agregasi per (sale_date, menu_id)
+  // 5. Parse & validasi seluruh baris di memory tanpa query DB di dalam loop
   const rowErrors: UploadDetail[] = [];
-  const aggregatedSales = new Map<string, ValidatedSaleRow>();
+  const parsedEntries: ParsedPendingSaleRow[] = [];
+  const pendingNewMenus = new Map<
+    string,
+    Database['public']['Tables']['menus']['Insert']
+  >();
   let invalidRowCount = 0;
 
   for (let i = 0; i < dataRows.length; i += 1) {
@@ -841,45 +905,40 @@ export async function processSalesUpload({
       eventTypeIdx !== -1 ? (row[eventTypeIdx] ?? '').trim().toLowerCase() : '';
     const rawRefundReason =
       refundReasonIdx !== -1 ? (row[refundReasonIdx] ?? '') : '';
+    const rawPaymentMethod =
+      paymentMethodIdx !== -1 ? (row[paymentMethodIdx] ?? '') : '';
+    const rawSalesChannel =
+      salesChannelIdx !== -1 ? (row[salesChannelIdx] ?? '') : '';
+    const rawHour = hourIdx !== -1 ? (row[hourIdx] ?? '') : '';
+    const rawTime = timeIdx !== -1 ? (row[timeIdx] ?? '') : '';
+    const rawDatetime =
+      (datetimeIdx !== -1 ? (row[datetimeIdx] ?? '') : '') || rawDate;
 
-    if (
-      isIgnorableCell(rawName) &&
-      isIgnorableCell(rawCode)
-    ) {
+    if (isIgnorableMenuName(rawName) && isIgnorableCell(rawCode)) {
       continue;
     }
 
-    if (
-      isIgnorableCell(rawQty) ||
-      isIgnorableCell(rawRevenue)
-    ) {
+    if (isIgnorableCell(rawQty) || isIgnorableCell(rawRevenue)) {
       continue;
     }
 
     const parsedRefundMenu = parseRefundMenuValue(rawName);
     const menuNameForMatch = parsedRefundMenu.menuName;
 
+    if (isIgnorableMenuName(menuNameForMatch) && isIgnorableCell(rawCode)) {
+      continue;
+    }
+
+    const normalizedNameKey = menuNameForMatch.trim().toLowerCase();
     let matchedMenu: MenuRecord | undefined;
     if (rawCode) {
-      matchedMenu = menuByCode.get(normalizeMenuText(rawCode));
+      matchedMenu = menuByCode.get(rawCode.trim().toLowerCase());
     }
-    if (!matchedMenu && menuNameForMatch) {
-      matchedMenu = menuByName.get(
-        normalizeMenuText(menuNameForMatch),
-      );
+    if (!matchedMenu && normalizedNameKey) {
+      matchedMenu = menuByName.get(normalizedNameKey);
     }
 
-    if (!matchedMenu && menuNameForMatch) {
-      matchedMenu =
-        (await ensureMenuRecord(
-          supabase,
-          menuNameForMatch,
-          menuByCode,
-          menuByName,
-        )) ?? undefined;
-    }
-
-    if (!matchedMenu) {
+    if (!matchedMenu && !normalizedNameKey) {
       invalidRowCount += 1;
       rowErrors.push({
         field: rowField,
@@ -928,38 +987,148 @@ export async function processSalesUpload({
     const quantity = Math.abs(parsedQuantity);
     const revenue = Math.abs(parsedRevenue);
     const refundReason = isRefund
-      ? parsedRefundMenu.refundReason ??
-        parseRefundReason(rawRefundReason)
+      ? parsedRefundMenu.refundReason ?? parseRefundReason(rawRefundReason)
       : null;
+    const paymentMethod = extractOptionalText(
+      rawPaymentMethod,
+      'Tidak Diketahui',
+    );
+    const salesChannel = extractOptionalText(
+      rawSalesChannel,
+      'Tidak Diketahui',
+    );
+    const visitHour = extractVisitHour(rawHour, rawTime, rawDatetime);
 
-    const key = `${saleDate}::${matchedMenu.id}::${status}`;
+    let pendingMenuKey: string | undefined;
+    if (!matchedMenu) {
+      const candidateCode = createMenuCode(menuNameForMatch);
+      const existingByGeneratedCode = menuByCode.get(
+        candidateCode.trim().toLowerCase(),
+      );
+      if (existingByGeneratedCode) {
+        matchedMenu = existingByGeneratedCode;
+      } else {
+        pendingMenuKey = normalizedNameKey;
+        if (!pendingNewMenus.has(pendingMenuKey)) {
+          pendingNewMenus.set(pendingMenuKey, {
+            code: candidateCode,
+            name: menuNameForMatch.trim(),
+            category: mapCategoryForDatabase(menuNameForMatch),
+            price: 0,
+            is_active: true,
+          });
+        }
+      }
+    }
+
+    parsedEntries.push({
+      matchedMenu,
+      pendingMenuKey,
+      sale_date: saleDate,
+      quantity,
+      revenue,
+      status,
+      refund_reason: refundReason,
+      payment_method: paymentMethod,
+      sales_channel: salesChannel,
+      visit_hour: visitHour,
+    });
+  }
+
+  // 6. Jangan membuat batch jika tidak ada baris valid.
+  if (parsedEntries.length === 0) {
+    throw new UploadServiceError(
+      'VALIDATION_ERROR',
+      'Seluruh baris pada file laporan APOS gagal divalidasi.',
+      422,
+      rowErrors.slice(0, 50),
+    );
+  }
+
+  // 7. Satu kali bulk insert untuk menu baru yang belum ada di Map
+  if (pendingNewMenus.size > 0) {
+    const newMenuPayloads = Array.from(pendingNewMenus.values());
+    const { data: insertedMenus, error: menuBulkInsertError } = await supabase
+      .from('menus')
+      .insert(newMenuPayloads)
+      .select('id, code, name, is_active');
+
+    if (menuBulkInsertError || !insertedMenus) {
+      console.error(
+        '[processSalesUpload] Bulk menu insert error:',
+        menuBulkInsertError,
+      );
+      throw new UploadServiceError(
+        'INTERNAL_ERROR',
+        `Gagal menambahkan menu baru ke master menu: ${menuBulkInsertError?.message ?? 'Unknown error'}`,
+        500,
+      );
+    }
+
+    for (const inserted of insertedMenus as MenuRecord[]) {
+      if (inserted.code) {
+        menuByCode.set(inserted.code.trim().toLowerCase(), inserted);
+      }
+      if (inserted.name) {
+        menuByName.set(inserted.name.trim().toLowerCase(), inserted);
+      }
+    }
+  }
+
+  // 8. Agregasi quantity dan revenue di memory per (sale_date, menu_id, status, payment_method, sales_channel, visit_hour)
+  const aggregatedSales = new Map<string, ValidatedSaleRow>();
+
+  for (const entry of parsedEntries) {
+    const resolvedMenu =
+      entry.matchedMenu ??
+      (entry.pendingMenuKey
+        ? menuByName.get(entry.pendingMenuKey)
+        : undefined);
+
+    if (!resolvedMenu) {
+      continue;
+    }
+
+    const key = [
+      entry.sale_date,
+      resolvedMenu.id,
+      entry.status,
+      entry.payment_method,
+      entry.sales_channel,
+      String(entry.visit_hour),
+    ].join('::');
+
     const existing = aggregatedSales.get(key);
 
     if (existing) {
-      existing.quantity += quantity;
-      existing.revenue += revenue;
-      if (status === 'refund' && refundReason) {
+      existing.quantity += entry.quantity;
+      existing.revenue += entry.revenue;
+      if (entry.status === 'refund' && entry.refund_reason) {
         if (!existing.refund_reason) {
-          existing.refund_reason = refundReason;
-        } else if (!existing.refund_reason.split('; ').includes(refundReason)) {
-          existing.refund_reason = `${existing.refund_reason}; ${refundReason}`;
+          existing.refund_reason = entry.refund_reason;
+        } else if (
+          !existing.refund_reason.split('; ').includes(entry.refund_reason)
+        ) {
+          existing.refund_reason = `${existing.refund_reason}; ${entry.refund_reason}`;
         }
       }
     } else {
       aggregatedSales.set(key, {
-        menu_id: matchedMenu.id,
-        sale_date: saleDate,
-        quantity,
-        revenue,
-        status,
-        refund_reason: refundReason,
+        menu_id: resolvedMenu.id,
+        sale_date: entry.sale_date,
+        quantity: entry.quantity,
+        revenue: entry.revenue,
+        status: entry.status,
+        refund_reason: entry.refund_reason,
+        payment_method: entry.payment_method,
+        sales_channel: entry.sales_channel,
+        visit_hour: entry.visit_hour,
       });
     }
   }
 
   const validRows = Array.from(aggregatedSales.values());
 
-  // 6. Jangan membuat batch jika tidak ada baris valid.
   if (validRows.length === 0) {
     throw new UploadServiceError(
       'VALIDATION_ERROR',
@@ -969,7 +1138,7 @@ export async function processSalesUpload({
     );
   }
 
-  // 7. Bersihkan record upload_batches lama yang berstatus failed (jika ada) agar upload ulang tidak bentrok constraint file_hash
+  // 9. Bersihkan record upload_batches lama yang berstatus failed (jika ada) agar upload ulang tidak bentrok constraint file_hash
   if (failedBatchIds.length > 0) {
     const { error: cleanupError } = await supabase
       .from('upload_batches')
@@ -981,7 +1150,7 @@ export async function processSalesUpload({
     }
   }
 
-  // 8. Simpan batch valid ke upload_batches & baris valid ke daily_sales
+  // 10. Simpan batch valid ke upload_batches & bulk upsert ke daily_sales per chunk 1.000 baris
   const { data: createdBatch, error: batchInsertError } = await supabase
     .from('upload_batches')
     .insert({
@@ -1007,20 +1176,46 @@ export async function processSalesUpload({
     );
   }
 
-  const salesPayload: Database['public']['Tables']['daily_sales']['Insert'][] =
-    validRows.map((row) => ({
-      upload_id: createdBatch.id,
-      menu_id: row.menu_id,
-      sale_date: row.sale_date,
-      quantity: row.quantity,
-      revenue: row.revenue,
-      status: row.status,
-      refund_reason: row.refund_reason,
-    }));
+  type DailySaleUpsertPayload =
+    Database['public']['Tables']['daily_sales']['Insert'] & {
+      payment_method: string;
+      sales_channel: string;
+      visit_hour: number;
+    };
 
-  const { error: salesInsertError } = await supabase
-    .from('daily_sales')
-    .upsert(salesPayload, { onConflict: 'sale_date,menu_id,status' });
+  const salesPayload: DailySaleUpsertPayload[] = validRows.map((row) => ({
+    upload_id: createdBatch.id,
+    menu_id: row.menu_id,
+    sale_date: row.sale_date,
+    quantity: row.quantity,
+    revenue: row.revenue,
+    status: row.status,
+    refund_reason: row.refund_reason,
+    payment_method: row.payment_method,
+    sales_channel: row.sales_channel,
+    visit_hour: row.visit_hour,
+  }));
+
+  const UPSERT_CHUNK_SIZE = 1000;
+  let salesInsertError: { code?: string; message: string } | null = null;
+
+  for (let start = 0; start < salesPayload.length; start += UPSERT_CHUNK_SIZE) {
+    const chunk = salesPayload.slice(start, start + UPSERT_CHUNK_SIZE);
+    const { error: chunkError } = await supabase
+      .from('daily_sales')
+      .upsert(
+        chunk as unknown as Database['public']['Tables']['daily_sales']['Insert'][],
+        {
+          onConflict:
+            'sale_date,menu_id,status,payment_method,sales_channel,visit_hour',
+        },
+      );
+
+    if (chunkError) {
+      salesInsertError = chunkError;
+      break;
+    }
+  }
 
   if (salesInsertError) {
     console.error('[processSalesUpload] Sales insert error:', salesInsertError);

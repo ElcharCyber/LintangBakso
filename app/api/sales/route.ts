@@ -16,6 +16,9 @@ type DailySaleQueryRow = {
   quantity: number;
   revenue: number;
   status: 'sale' | 'refund' | null;
+  payment_method: string | null;
+  sales_channel: string | null;
+  visit_hour: number | null;
   menus: JoinedMenuRow | JoinedMenuRow[] | null;
 };
 
@@ -53,38 +56,53 @@ export async function GET(request: NextRequest) {
   const { startDate, endDate, category, page, limit } = validation.data;
 
   try {
-    let query = auth.supabase
-      .from('daily_sales')
-      .select(
-        'id, sale_date, menu_id, quantity, revenue, status, menus!inner(id, name, category)',
-      )
-      .order('sale_date', { ascending: false })
-      .order('created_at', { ascending: false });
+    const PAGE_SIZE = 1000;
+    const rows: DailySaleQueryRow[] = [];
+    let from = 0;
 
-    if (startDate) {
-      query = query.gte('sale_date', startDate);
+    while (true) {
+      let query = auth.supabase
+        .from('daily_sales')
+        .select(
+          'id, sale_date, menu_id, quantity, revenue, status, payment_method, sales_channel, visit_hour, menus!inner(id, name, category)',
+        )
+        .order('sale_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (startDate) {
+        query = query.gte('sale_date', startDate);
+      }
+
+      if (endDate) {
+        query = query.lte('sale_date', endDate);
+      }
+
+      if (category) {
+        query = query.eq('menus.category', category);
+      }
+
+      const { data, error } = await query;
+
+      if (error) {
+        console.error('[GET /api/sales] Query error:', error);
+        return apiError(
+          'INTERNAL_ERROR',
+          'Gagal mengambil data penjualan dari database.',
+          500,
+        );
+      }
+
+      const batch = (data ?? []) as unknown as DailySaleQueryRow[];
+      rows.push(...batch);
+
+      if (batch.length < PAGE_SIZE) {
+        break;
+      }
+
+      from += PAGE_SIZE;
     }
-
-    if (endDate) {
-      query = query.lte('sale_date', endDate);
-    }
-
-    if (category) {
-      query = query.eq('menus.category', category);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.error('[GET /api/sales] Query error:', error);
-      return apiError(
-        'INTERNAL_ERROR',
-        'Gagal mengambil data penjualan dari database.',
-        500,
-      );
-    }
-
-    const rows = (data ?? []) as unknown as DailySaleQueryRow[];
 
     let totalRevenue = 0;
     let totalPortions = 0;
@@ -108,6 +126,17 @@ export async function GET(request: NextRequest) {
         totalRevenue -= revenue;
       }
 
+      const parsedVisitHour =
+        row.visit_hour !== null && row.visit_hour !== undefined
+          ? Number(row.visit_hour)
+          : -1;
+      const visitHour =
+        Number.isInteger(parsedVisitHour) &&
+        parsedVisitHour >= 0 &&
+        parsedVisitHour <= 23
+          ? String(parsedVisitHour).padStart(2, '0')
+          : null;
+
       allSales.push({
         id: row.id,
         date: row.sale_date,
@@ -117,6 +146,9 @@ export async function GET(request: NextRequest) {
         quantity: isRefund ? 0 : quantity,
         revenue: isRefund ? -revenue : revenue,
         refundQuantity: isRefund ? quantity : 0,
+        paymentMethod: row.payment_method ?? null,
+        salesChannel: row.sales_channel ?? null,
+        visitHour,
       });
     }
 
