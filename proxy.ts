@@ -5,6 +5,8 @@ import type { Database } from '@/lib/supabase/database.types';
 
 const PROTECTED_PAGE_PATTERN =
   /^\/(dashboard|forecasting|inventory|profile|sales|shopping|trends)(\/|$)/;
+const OWNER_ONLY_PAGE_PATTERN =
+  /^\/(forecasting|sales|trends)(\/|$)|^\/profile\/staff(\/|$)/;
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -51,6 +53,9 @@ export async function proxy(request: NextRequest) {
   const isProtectedPage = PROTECTED_PAGE_PATTERN.test(
     request.nextUrl.pathname,
   );
+  const isOwnerOnlyPage = OWNER_ONLY_PAGE_PATTERN.test(
+    request.nextUrl.pathname,
+  );
 
   const isDevelopment = process.env.NODE_ENV === 'development';
 
@@ -64,6 +69,33 @@ export async function proxy(request: NextRequest) {
     });
 
     return redirectResponse;
+  }
+
+  if (isOwnerOnlyPage && user) {
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error(
+        '[proxy] Failed to verify owner-only page access:',
+        profileError,
+      );
+    }
+
+    if (profileError || profile?.role !== 'owner') {
+      const redirectResponse = NextResponse.redirect(
+        new URL('/forbidden', request.url),
+      );
+
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        redirectResponse.cookies.set(cookie);
+      });
+
+      return redirectResponse;
+    }
   }
 
   return supabaseResponse;

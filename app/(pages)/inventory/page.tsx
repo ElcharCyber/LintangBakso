@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { InventoryItem } from '@/lib/types';
 import { getInventory } from '@/lib/services/inventory.service';
-import { getForecasting } from '@/lib/services/forecasting.service';
+import { getOperationalForecasting } from '@/lib/services/forecasting.service';
 import { createClient } from '@/lib/supabase/client';
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
@@ -27,7 +27,7 @@ export default function InventoryPage() {
       const [inventoryResponse, forecastResponse, menusResult, recipeResult] =
         await Promise.all([
           getInventory(),
-          getForecasting(7),
+          getOperationalForecasting(7),
           supabase.from('menus').select('id, name'),
           supabase
             .from('recipe_items')

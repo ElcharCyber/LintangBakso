@@ -14,7 +14,7 @@ import type {
 } from '@/lib/types';
 
 import { getShoppingListWithMeta } from '@/lib/services/shopping.service';
-import { getForecasting } from '@/lib/services/forecasting.service';
+import { getOperationalForecasting } from '@/lib/services/forecasting.service';
 import { getInventory } from '@/lib/services/inventory.service';
 
 import { shoppingPreviewList } from '@/lib/mocks/shopping-preview';
@@ -62,7 +62,7 @@ export default function ShoppingPage() {
       const [shoppingResult, forecastResult, inventoryResult] =
         await Promise.allSettled([
           shoppingRequest,
-          getForecasting(7),
+          getOperationalForecasting(7),
           getInventory(),
         ]);
 

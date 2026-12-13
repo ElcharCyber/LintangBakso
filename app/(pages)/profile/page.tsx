@@ -1,8 +1,11 @@
 ﻿import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { getCurrentUser } from '@/lib/services/auth.service';
 import ProfilePageLayout from '@/components/profile/ProfilePageLayout';
 
 async function ProfileContent() {
+  await connection();
+
   const user = await getCurrentUser();
   return <ProfilePageLayout user={user} />;
 }

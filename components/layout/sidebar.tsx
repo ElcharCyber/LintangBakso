@@ -1,6 +1,7 @@
 
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -13,6 +14,9 @@ import {
   UserRound,
   Upload,
 } from 'lucide-react';
+import { getCurrentSessionUser } from '@/lib/services/session.service';
+import { createClient } from '@/lib/supabase/client';
+import type { UserRole } from '@/lib/types';
 
 type SidebarProps = {
   isOpen: boolean;
@@ -30,6 +34,61 @@ const navigation = [
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const [role, setRole] = useState<UserRole | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    let active = true;
+    let requestId = 0;
+
+    const loadRole = async () => {
+      const currentRequestId = ++requestId;
+
+      try {
+        const user = await getCurrentSessionUser();
+        if (active && currentRequestId === requestId) {
+          setRole(user.role);
+        }
+      } catch (error) {
+        if (active && currentRequestId === requestId) {
+          console.error('[Sidebar] Failed to load current user role:', error);
+        }
+      }
+    };
+
+    void loadRole();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION') {
+        return;
+      }
+
+      if (!session) {
+        requestId += 1;
+        setRole(null);
+        return;
+      }
+
+      void loadRole();
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const visibleNavigation =
+    role === 'owner'
+      ? navigation
+      : navigation.filter(
+          (item) =>
+            item.href === '/dashboard' ||
+            item.href === '/inventory' ||
+            item.href === '/shopping',
+        );
 
   const isActive = (href: string) =>
     href === '/dashboard'
@@ -67,7 +126,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       </Link>
 
       <nav className="sidebar-navigation" aria-label="Navigasi utama">
-        {navigation.map((item) => {
+        {visibleNavigation.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
 

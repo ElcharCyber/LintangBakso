@@ -176,6 +176,27 @@ function createEmptyForecast(
   };
 }
 
+function withoutRevenue(data: ForecastingData): ForecastingData {
+  return {
+    ...data,
+    forecasts: data.forecasts.map((day) => ({
+      ...day,
+      items: day.items.map((item) => ({
+        ...item,
+        estimatedRevenue: 0,
+      })),
+    })),
+    ...(data.summary
+      ? {
+          summary: {
+            ...data.summary,
+            expectedRevenueTrend: 0,
+          },
+        }
+      : {}),
+  };
+}
+
 async function getLatestActualDate(
   supabase: SupabaseClient,
 ): Promise<{ date: string | null; error: boolean }> {
@@ -349,7 +370,11 @@ async function loadJsonForecastLookup(): Promise<
 }
 
 export async function GET(request: NextRequest) {
-  const auth = await requireRole(['owner']);
+  const operationalAccess =
+    request.nextUrl.searchParams.get('scope') === 'operations';
+  const auth = await requireRole(
+    operationalAccess ? ['owner', 'kitchen_staff'] : ['owner'],
+  );
 
   if (auth.error) {
     return auth.error;
@@ -386,6 +411,18 @@ export async function GET(request: NextRequest) {
   }
 
   const { days } = validation.data;
+  const respond = (
+    data: ForecastingData,
+    message: string,
+    status = 200,
+    extraMeta?: Record<string, unknown>,
+  ) =>
+    apiSuccess(
+      auth.user.role === 'kitchen_staff' ? withoutRevenue(data) : data,
+      message,
+      status,
+      extraMeta,
+    );
 
   try {
     const actualResult = await getLatestActualDate(supabase);
@@ -481,7 +518,7 @@ export async function GET(request: NextRequest) {
       }
 
       if (demoResult.data) {
-        return apiSuccess(
+        return respond(
           demoResult.data,
           'Data demo forecasting berhasil diambil.',
           200,
@@ -493,7 +530,7 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      return apiSuccess(
+      return respond(
         createEmptyForecast(days),
         'Data forecasting belum tersedia untuk periode setelah penjualan aktual terakhir.',
         200,
@@ -643,7 +680,7 @@ export async function GET(request: NextRequest) {
       }));
 
     if (forecasts.length === 0) {
-      return apiSuccess(
+      return respond(
         createEmptyForecast(
           days,
           latestRun.generated_at,
@@ -667,7 +704,7 @@ export async function GET(request: NextRequest) {
       summary: computeForecastSummary(forecasts),
     };
 
-    return apiSuccess(
+    return respond(
       responseData,
       'Data forecasting berhasil diambil.',
       200,
