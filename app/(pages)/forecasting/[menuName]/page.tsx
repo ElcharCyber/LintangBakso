@@ -5,43 +5,21 @@ import { useParams, useRouter } from 'next/navigation';
 
 import Header from '@/components/layout/header';
 import Sidebar from '@/components/layout/sidebar';
+
+import { getForecasting } from '@/lib/services/forecasting.service';
 import { getSales } from '@/lib/services/sales.service';
+
 import {
   getMenuIngredients,
   type MenuIngredient,
 } from '@/lib/services/menu-ingredients.service';
-import type { SalesData } from '@/lib/types';
+
+import type {
+  ForecastingData,
+  SalesData,
+} from '@/lib/types';
+
 import { formatCurrency } from '@/lib/utils';
-
-interface ForecastItem {
-  menuName: string;
-  predictedQuantity: number;
-  estimatedRevenue: number;
-  modelUsed: string;
-  isInactive: boolean;
-}
-
-interface ForecastDay {
-  date: string;
-  items: ForecastItem[];
-}
-
-interface ForecastResponse {
-  success: boolean;
-  message?: string;
-  data?: {
-    modelUsed?: string;
-    forecasts: ForecastDay[];
-  };
-}
-
-interface RawForecastRow {
-  date: string;
-  item_name: string;
-  model_used: string;
-  forecast_mean: string | number;
-  is_inactive: string | boolean;
-}
 
 function normalizeMenuName(value: string) {
   return value.trim().toLowerCase();
@@ -56,21 +34,30 @@ function formatDate(value: string) {
   }).format(new Date(`${value.slice(0, 10)}T00:00:00`));
 }
 
+function getLocalDateString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
 function ForecastMenuDetailPageContent() {
   const params = useParams<{ menuName: string }>();
   const router = useRouter();
+
   const menuName = decodeURIComponent(params.menuName ?? '');
   const normalizedMenuName = normalizeMenuName(menuName);
+
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [forecastDays, setForecastDays] = useState<ForecastDay[]>([]);
-  const [rawForecastRows, setRawForecastRows] =
-    useState<RawForecastRow[]>([]);
+  const [forecastData, setForecastData] =
+    useState<ForecastingData | null>(null);
   const [salesData, setSalesData] = useState<SalesData | null>(null);
+  const [ingredients, setIngredients] = useState<MenuIngredient[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
-  const [ingredients, setIngredients] = useState<MenuIngredient[]>([]);
-  const [ingredientSource, setIngredientSource] = useState('');
-  const [modelUsedFallback, setModelUsedFallback] = useState('-');
+  const [salesError, setSalesError] = useState('');
   const [ingredientError, setIngredientError] = useState('');
 
   useEffect(() => {
@@ -79,88 +66,62 @@ function ForecastMenuDetailPageContent() {
     async function loadData() {
       setIsLoading(true);
       setErrorMessage('');
+      setSalesError('');
+      setIngredientError('');
 
-      try {
-        const [forecastResponse, salesResult, rawForecastResponse] =
-          await Promise.all([
-          fetch('/api/forecasting?days=7', {
-            method: 'GET',
-            cache: 'no-store',
+      const today = new Date();
+      const startDate = new Date(today);
+      startDate.setDate(startDate.getDate() - 29);
+
+      const startDateString = getLocalDateString(startDate);
+      const endDateString = getLocalDateString(today);
+
+      const [forecastResult, salesResult, ingredientResult] =
+        await Promise.allSettled([
+          getForecasting(7),
+          getSales({
+            startDate: startDateString,
+            endDate: endDateString,
           }),
-          getSales(),
-          fetch('/demo/forecast_7_days_v4.json', {
-            cache: 'no-store',
-          }),
+          getMenuIngredients(menuName),
         ]);
 
-        const forecastResult =
-          (await forecastResponse.json()) as ForecastResponse;
+      if (cancelled) return;
 
-        if (!forecastResponse.ok || !forecastResult.success) {
-          throw new Error(
-            forecastResult.message ??
-              'Gagal mengambil detail proyeksi menu.',
-          );
-        }
-
-        if (!cancelled) {
-          setForecastDays(forecastResult.data?.forecasts ?? []);
-          setSalesData(salesResult);
-
-          if (rawForecastResponse.ok) {
-            const rawRows =
-              (await rawForecastResponse.json()) as RawForecastRow[];
-            setRawForecastRows(rawRows);
-            const rawModel = rawRows.find(
-              (row) =>
-                normalizeMenuName(row.item_name) === normalizedMenuName,
-            )?.model_used;
-
-            setModelUsedFallback(
-              rawModel ||
-                forecastResult.data?.modelUsed ||
-                '-',
-            );
-          } else {
-            setModelUsedFallback(
-              forecastResult.data?.modelUsed ?? '-',
-            );
-          }
-        }
-
-        try {
-          const menuIngredients = await getMenuIngredients(menuName);
-
-          if (!cancelled) {
-            setIngredients(menuIngredients.ingredients);
-            setIngredientSource(
-              'Database: menus + recipe_items + ingredients',
-            );
-          }
-        } catch (error) {
-          if (!cancelled) {
-            setIngredients([]);
-            setIngredientError(
-              error instanceof Error
-                ? error.message
-                : 'Gagal mengambil rincian bahan menu.',
-            );
-          }
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'Gagal mengambil detail menu.',
-          );
-        }
-
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+      if (forecastResult.status === 'fulfilled') {
+        setForecastData(forecastResult.value);
+      } else {
+        setForecastData(null);
+        setErrorMessage(
+          forecastResult.reason instanceof Error
+            ? forecastResult.reason.message
+            : 'Gagal mengambil data forecasting.',
+        );
       }
+
+      if (salesResult.status === 'fulfilled') {
+        setSalesData(salesResult.value);
+      } else {
+        setSalesData(null);
+        setSalesError(
+          salesResult.reason instanceof Error
+            ? salesResult.reason.message
+            : 'Gagal mengambil data penjualan aktual.',
+        );
+      }
+
+      if (ingredientResult.status === 'fulfilled') {
+        setIngredients(ingredientResult.value.ingredients);
+      } else {
+        setIngredients([]);
+        setIngredientError(
+          ingredientResult.reason instanceof Error
+            ? ingredientResult.reason.message
+            : 'Gagal mengambil rincian bahan menu.',
+        );
+      }
+
+      setIsLoading(false);
     }
 
     void loadData();
@@ -168,43 +129,22 @@ function ForecastMenuDetailPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [menuName, normalizedMenuName]);
+  }, [menuName]);
 
   const forecastItems = useMemo(
-    () => {
-      const apiItems = forecastDays.flatMap((day) =>
+    () =>
+      forecastData?.forecasts.flatMap((day) =>
         day.items
           .filter(
             (item) =>
-              !item.isInactive &&
               normalizeMenuName(item.menuName) === normalizedMenuName,
           )
           .map((item) => ({
             ...item,
             date: day.date,
           })),
-      );
-
-      if (apiItems.some((item) => item.predictedQuantity > 0)) {
-        return apiItems;
-      }
-
-      return rawForecastRows
-        .filter(
-          (row) =>
-            normalizeMenuName(row.item_name) === normalizedMenuName &&
-            String(row.is_inactive).toLowerCase() !== 'true',
-        )
-        .map((row) => ({
-          menuName: row.item_name,
-          predictedQuantity: Number(row.forecast_mean) || 0,
-          estimatedRevenue: 0,
-          modelUsed: row.model_used,
-          isInactive: false,
-          date: row.date.slice(0, 10),
-        }));
-    },
-    [forecastDays, normalizedMenuName, rawForecastRows],
+      ) ?? [],
+    [forecastData, normalizedMenuName],
   );
 
   const actualSales = useMemo(
@@ -220,36 +160,22 @@ function ForecastMenuDetailPageContent() {
     (total, sale) => total + sale.quantity,
     0,
   );
+
   const actualRevenue = actualSales.reduce(
     (total, sale) => total + sale.revenue,
     0,
   );
-  const averageRevenuePerPortion =
-    actualQuantity > 0 ? actualRevenue / actualQuantity : 0;
+
   const forecastQuantity = forecastItems.reduce(
     (total, item) => total + item.predictedQuantity,
     0,
   );
+
   const forecastRevenue = forecastItems.reduce(
-    (total, item) =>
-      total +
-      (item.estimatedRevenue > 0
-        ? item.estimatedRevenue
-        : item.predictedQuantity * averageRevenuePerPortion),
+    (total, item) => total + item.estimatedRevenue,
     0,
   );
-  const modelUsed =
-    forecastItems[0]?.modelUsed &&
-    !['belum tersedia', 'unknown', '-'].includes(
-      forecastItems[0].modelUsed.toLowerCase(),
-    )
-      ? forecastItems[0].modelUsed
-      : modelUsedFallback &&
-          !['belum tersedia', 'unknown', '-'].includes(
-            modelUsedFallback.toLowerCase(),
-          )
-        ? modelUsedFallback
-        : 'Tidak tersedia';
+
   const grossRequirementByIngredient = useMemo(
     () =>
       ingredients.map((ingredient) => ({
@@ -259,6 +185,9 @@ function ForecastMenuDetailPageContent() {
       })),
     [forecastQuantity, ingredients],
   );
+
+  const modelUsed = forecastData?.modelUsed || 'Tidak tersedia';
+
   return (
     <div className="owner-dashboard">
       <Sidebar
@@ -280,8 +209,8 @@ function ForecastMenuDetailPageContent() {
               <div>
                 <h2>{menuName || 'Menu'}</h2>
                 <p>
-                  Ringkasan proyeksi 7 hari dan penjualan aktual 30 hari
-                  terakhir.
+                  Ringkasan proyeksi 7 hari dan penjualan aktual
+                  30 hari terakhir.
                 </p>
               </div>
             </div>
@@ -293,8 +222,15 @@ function ForecastMenuDetailPageContent() {
               </div>
             ) : errorMessage ? (
               <div className="forecast-state-card forecast-error">
-                <h2>Rincian menu belum tersedia</h2>
+                <h2>Rincian forecasting belum tersedia</h2>
                 <p>{errorMessage}</p>
+                <button
+                  type="button"
+                  className="forecast-primary-button"
+                  onClick={() => router.refresh()}
+                >
+                  Muat Ulang Halaman
+                </button>
               </div>
             ) : (
               <>
@@ -303,27 +239,41 @@ function ForecastMenuDetailPageContent() {
                     <span>Model digunakan</span>
                     <strong>{modelUsed}</strong>
                   </article>
+
                   <article>
                     <span>Proyeksi porsi 7 hari</span>
                     <strong>
                       {forecastQuantity.toLocaleString('id-ID')} porsi
                     </strong>
                   </article>
+
                   <article>
                     <span>Aktual porsi 30 hari</span>
                     <strong>
                       {actualQuantity.toLocaleString('id-ID')} porsi
                     </strong>
                   </article>
+
                   <article>
                     <span>Proyeksi omzet</span>
-                    <strong>{formatCurrency(forecastRevenue)}</strong>
+                    <strong>
+                      {formatCurrency(forecastRevenue)}
+                    </strong>
                   </article>
+
                   <article>
                     <span>Omzet aktual</span>
-                    <strong>{formatCurrency(actualRevenue)}</strong>
+                    <strong>
+                      {formatCurrency(actualRevenue)}
+                    </strong>
                   </article>
                 </div>
+
+                {salesError && (
+                  <p className="forecast-table-empty">
+                    Data penjualan aktual tidak berhasil dimuat: {salesError}
+                  </p>
+                )}
 
                 <div className="forecast-table-scroll forecast-detail-table-scroll">
                   <table className="forecast-daily-table">
@@ -334,23 +284,29 @@ function ForecastMenuDetailPageContent() {
                         <th className="text-right">Proyeksi omzet</th>
                       </tr>
                     </thead>
+
                     <tbody>
-                      {forecastItems.map((item) => (
-                        <tr key={item.date}>
-                          <td>{formatDate(item.date)}</td>
-                          <td className="text-right">
-                            {item.predictedQuantity.toLocaleString('id-ID')}
-                          </td>
-                          <td className="text-right">
-                            {formatCurrency(
-                              item.estimatedRevenue > 0
-                                ? item.estimatedRevenue
-                                : item.predictedQuantity *
-                                    averageRevenuePerPortion,
-                            )}
+                      {forecastItems.length > 0 ? (
+                        forecastItems.map((item) => (
+                          <tr key={`${item.menuId}-${item.date}`}>
+                            <td>{formatDate(item.date)}</td>
+                            <td className="text-right">
+                              {item.predictedQuantity.toLocaleString('id-ID')}
+                            </td>
+                            <td className="text-right">
+                              {formatCurrency(item.estimatedRevenue)}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={3}>
+                            <p className="forecast-table-empty">
+                              Belum ada hasil proyeksi untuk menu ini.
+                            </p>
                           </td>
                         </tr>
-                      ))}
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -359,8 +315,8 @@ function ForecastMenuDetailPageContent() {
                   <div className="forecast-detail-section-heading">
                     <h3>Bahan / Ingredients</h3>
                     <p>
-                      {ingredientSource ||
-                        'Data master bahan baku dari tabel ingredients.'}
+                      Kebutuhan bahan berdasarkan resep dan total proyeksi
+                      permintaan menu.
                     </p>
                   </div>
 
@@ -369,40 +325,59 @@ function ForecastMenuDetailPageContent() {
                       <thead>
                         <tr>
                           <th>Nama Bahan</th>
-                          <th className="text-right">Jumlah Produksi</th>
-                          <th className="text-right">Proyeksi Kebutuhan</th>
+                          <th className="text-right">
+                            Kebutuhan per Porsi
+                          </th>
+                          <th className="text-right">
+                            Proyeksi Kebutuhan Kotor
+                          </th>
                           <th>Satuan</th>
                         </tr>
                       </thead>
+
                       <tbody>
-                        {grossRequirementByIngredient.map((ingredient) => (
-                          <tr
-                            key={`${ingredient.ingredientId}-${ingredient.baseUnit}`}
-                          >
-                            <td>{ingredient.ingredientName}</td>
-                            <td className="text-right">
-                              {ingredient.quantityPerPortion.toLocaleString(
-                                'id-ID',
-                              )}
+                        {grossRequirementByIngredient.length > 0 ? (
+                          grossRequirementByIngredient.map((ingredient) => (
+                            <tr
+                              key={`${ingredient.ingredientId}-${ingredient.baseUnit}`}
+                            >
+                              <td>{ingredient.ingredientName}</td>
+
+                              <td className="text-right">
+                                {ingredient.quantityPerPortion.toLocaleString(
+                                  'id-ID',
+                                )}{' '}
+                                {ingredient.unit}
+                              </td>
+
+                              <td className="text-right">
+                                {ingredient.grossRequirement.toLocaleString(
+                                  'id-ID',
+                                )}
+                              </td>
+
+                              <td>{ingredient.baseUnit}</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4}>
+                              <p className="forecast-table-empty">
+                                {ingredientError ||
+                                  'Belum ada rincian bahan untuk menu ini.'}
+                              </p>
                             </td>
-                            <td className="text-right">
-                              {ingredient.grossRequirement.toLocaleString(
-                                'id-ID',
-                              )}
-                            </td>
-                            <td>{ingredient.baseUnit}</td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
 
-                  {ingredients.length === 0 && (
-                    <p className="forecast-table-empty">
-                      {ingredientError ||
-                        'Belum ada rincian bahan untuk menu ini.'}
-                    </p>
-                  )}
+                  <p className="forecast-table-empty">
+                    Kebutuhan di atas merupakan kebutuhan kotor sebelum
+                    dikurangi stok tersedia. Perhitungan kebutuhan belanja
+                    bersih mengikuti fitur Smart Belanja.
+                  </p>
                 </div>
               </>
             )}

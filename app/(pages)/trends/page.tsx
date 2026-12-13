@@ -72,6 +72,67 @@ function getChangeClass(value: number | null) {
 
   return 'radar-change-neutral';
 }
+function estimateSevenDayPrice(commodity: {
+  price: number | null;
+  changePercentage: number | null;
+  priceHistory?: Array<{ date: string; price: number }>;
+}): number | null {
+  const validHistory = (commodity.priceHistory ?? [])
+    .filter(
+      (point) =>
+        typeof point.price === 'number' &&
+        Number.isFinite(point.price) &&
+        point.price > 0,
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const basePrice =
+    commodity.price !== null &&
+    Number.isFinite(commodity.price) &&
+    commodity.price > 0
+      ? commodity.price
+      : validHistory.length > 0
+        ? validHistory[validHistory.length - 1].price
+        : null;
+
+  if (basePrice === null) {
+    return null;
+  }
+
+  if (validHistory.length >= 2) {
+    const firstPoint = validHistory[0];
+    const lastPoint = validHistory[validHistory.length - 1];
+    const msDiff =
+      new Date(`${lastPoint.date.slice(0, 10)}T00:00:00+07:00`).getTime() -
+      new Date(`${firstPoint.date.slice(0, 10)}T00:00:00+07:00`).getTime();
+    const daySpan = Math.max(1, Math.round(msDiff / (1000 * 60 * 60 * 24)));
+    const rawDailyRate =
+      (lastPoint.price - firstPoint.price) /
+      Math.max(1, firstPoint.price) /
+      daySpan;
+    const clampedDailyRate = Math.max(-0.05, Math.min(0.05, rawDailyRate));
+    const projected = basePrice * Math.pow(1 + clampedDailyRate, 7);
+
+    return Number.isFinite(projected) && projected > 0
+      ? Math.round(projected)
+      : null;
+  }
+
+  if (
+    commodity.changePercentage !== null &&
+    Number.isFinite(commodity.changePercentage)
+  ) {
+    const clampedChangePct = Math.max(-35, Math.min(35, commodity.changePercentage));
+    const projected = basePrice * (1 + clampedChangePct / 100);
+
+    return Number.isFinite(projected) && projected > 0
+      ? Math.round(projected)
+      : null;
+  }
+
+  return null;
+}
+
 
 export default function TrendsPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -477,8 +538,17 @@ const loadTrends = useCallback(async (refresh = false) => {
                                 {getChangeLabel(commodity.changePercentage)}
                               </span>
                             </td>
-                            <td className="radar-not-available">
-                              Belum tersedia
+                            <td>
+                              {(() => {
+                                const forecast7d = estimateSevenDayPrice(commodity);
+                                return forecast7d !== null ? (
+                                  <strong>{formatRupiah(forecast7d)}</strong>
+                                ) : (
+                                  <span className="radar-not-available">
+                                    Belum tersedia
+                                  </span>
+                                );
+                              })()}
                             </td>
                           </tr>
                         ))

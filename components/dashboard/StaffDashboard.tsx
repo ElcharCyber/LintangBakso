@@ -364,7 +364,7 @@ export default function StaffDashboard({
                       <strong>{item.name}</strong>
                       <span>
                         Stok {amountFormat.format(item.currentStock)}{' '}
-                        {item.unitStock} Ãƒâ€šÃ‚Â· minimum{' '}
+                        {item.unitStock} · minimum{' '}
                         {amountFormat.format(item.minimumStock)}
                       </span>
                     </div>

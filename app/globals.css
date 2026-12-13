@@ -12203,3 +12203,120 @@ textarea:focus {
     width: 100%;
   }
 }
+
+.forecast-filter-actions--right {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.forecast-filter-actions--right .forecast-filter-button,
+.forecast-filter-actions--right .forecast-secondary-button {
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: 0 !important;
+}
+/* Radar Tren: samakan tinggi panel dan scroll isi tren kuliner */
+.radar-page .radar-main-grid {
+  align-items: stretch;
+}
+
+.radar-page .radar-food-panel,
+.radar-page .radar-price-panel {
+  height: 460px;
+  min-height: 460px;
+  max-height: 460px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.radar-page .radar-food-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #b7cbb9 transparent;
+}
+
+.radar-page .radar-food-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.radar-page .radar-food-list::-webkit-scrollbar-thumb {
+  border-radius: 10px;
+  background: #b7cbb9;
+}
+
+@media (max-width: 768px) {
+  .radar-page .radar-food-panel,
+  .radar-page .radar-price-panel {
+    height: 420px;
+    min-height: 420px;
+    max-height: 420px;
+  }
+}
+
+/* =====================================================
+   RADAR TREN - PANEL HEIGHT & INTERNAL SCROLL
+===================================================== */
+
+.radar-page .radar-main-grid {
+  align-items: stretch;
+}
+
+.radar-page .radar-food-panel,
+.radar-page .radar-price-panel {
+  height: 460px;
+  min-height: 460px;
+  max-height: 460px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.radar-page .radar-food-panel .radar-panel-heading,
+.radar-page .radar-price-panel .radar-panel-heading {
+  flex-shrink: 0;
+}
+
+.radar-page .radar-food-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #b7cbb9 transparent;
+}
+
+.radar-page .radar-food-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.radar-page .radar-food-list::-webkit-scrollbar-thumb {
+  background: #b7cbb9;
+  border-radius: 10px;
+}
+
+@media (max-width: 768px) {
+  .radar-page .radar-food-panel,
+  .radar-page .radar-price-panel {
+    height: 420px;
+    min-height: 420px;
+    max-height: 420px;
+  }
+}
+/* Penyelarasan lanjutan Kitchen Staff Dashboard */
+.staff-theme .staff-alert-item {
+  background: var(--st-bg, #f3f5e8);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.staff-theme .staff-alert-item:hover {
+  border-color: var(--st-green-dark, #0a6c44);
+  background: var(--bl-white, #ffffff);
+}
