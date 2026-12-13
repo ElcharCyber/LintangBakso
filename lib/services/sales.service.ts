@@ -1,4 +1,3 @@
-
 import { apiRequest, apiRequestWithMeta } from '@/lib/api';
 import type { ApiRequestResult } from '@/lib/api';
 import type {
@@ -14,6 +13,10 @@ const SALES_ENDPOINT = '/api/sales';
 const SALES_UPLOAD_ENDPOINT = '/api/sales/upload';
 const SALES_BATCHES_ENDPOINT = '/api/sales/batches';
 
+const MAX_SALES_FILE_SIZE_BYTES = 15 * 1024 * 1024;
+const ALLOWED_SALES_EXTENSIONS = new Set(['csv', 'xlsx']);
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
 export interface SalesQueryParams {
   startDate?: string;
   endDate?: string;
@@ -22,7 +25,7 @@ export interface SalesQueryParams {
   limit?: number;
 }
 
-// Membuat URL penjualan berdasarkan parameter filter.
+// Membangun URL endpoint penjualan berdasarkan parameter filter.
 function buildSalesUrl(params: SalesQueryParams = {}): string {
   const query = new URLSearchParams();
 
@@ -65,28 +68,26 @@ export async function getSalesWithMeta(
   });
 }
 
-// Upload laporan penjualan APOS.
+// Mengunggah file data penjualan (CSV/XLSX, termasuk format custom 26 kolom tanpa header).
 export async function uploadSalesFile(
   file: File,
   reportDate: string,
 ): Promise<SalesUploadResult> {
-  if (file.size === 0) {
+  if (!file || file.size === 0) {
     throw new Error('File yang dipilih kosong.');
   }
 
-  const maxFileSize = 15 * 1024 * 1024;
-
-  if (file.size > maxFileSize) {
+  if (file.size > MAX_SALES_FILE_SIZE_BYTES) {
     throw new Error('Ukuran file maksimal 15 MB.');
   }
 
-  const fileExtension = file.name.split('.').pop()?.toLowerCase();
+  const fileExtension = file.name.split('.').pop()?.toLowerCase() ?? '';
 
-  if (fileExtension !== 'csv' && fileExtension !== 'xlsx') {
+  if (!ALLOWED_SALES_EXTENSIONS.has(fileExtension)) {
     throw new Error('Format file harus CSV atau XLSX.');
   }
 
-  if (!reportDate || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) {
+  if (!reportDate || !ISO_DATE_REGEX.test(reportDate)) {
     throw new Error(
       'Tanggal laporan harus diisi dengan format YYYY-MM-DD.',
     );

@@ -1,3 +1,4 @@
+
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
@@ -9,6 +10,10 @@ import type {
   MenuForecast,
 } from '@/lib/types';
 import { validateForecastingQuery } from '@/lib/validations/forecasting.schema';
+
+type SupabaseClient = NonNullable<
+  Awaited<ReturnType<typeof requireRole>>['supabase']
+>;
 
 type JoinedMenu = {
   id: string;
@@ -69,7 +74,9 @@ function slugifyMenuId(name: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-function computeForecastSummary(forecasts: DailyForecast[]): ForecastingSummary {
+function computeForecastSummary(
+  forecasts: DailyForecast[],
+): ForecastingSummary {
   if (forecasts.length === 0) {
     return {
       peakDemandDay: '',
@@ -81,18 +88,23 @@ function computeForecastSummary(forecasts: DailyForecast[]): ForecastingSummary 
   let peakDemandDay = forecasts[0].date;
   let peakDemandQty = -1;
 
-  const menuTotals = new Map<string, { name: string; quantity: number }>();
+  const menuTotals = new Map<
+    string,
+    { name: string; quantity: number }
+  >();
+
   const dailyRevenues: number[] = [];
 
   for (const day of forecasts) {
     let dayQty = 0;
-    let dayRev = 0;
+    let dayRevenue = 0;
 
     for (const item of day.items) {
       dayQty += item.predictedQuantity;
-      dayRev += item.estimatedRevenue;
+      dayRevenue += item.estimatedRevenue;
 
       const existing = menuTotals.get(item.menuId);
+
       if (existing) {
         existing.quantity += item.predictedQuantity;
       } else {
@@ -108,11 +120,12 @@ function computeForecastSummary(forecasts: DailyForecast[]): ForecastingSummary 
       peakDemandDay = day.date;
     }
 
-    dailyRevenues.push(dayRev);
+    dailyRevenues.push(dayRevenue);
   }
 
   let topPredictedMenu = '';
   let topMenuQty = -1;
+
   for (const entry of menuTotals.values()) {
     if (entry.quantity > topMenuQty) {
       topMenuQty = entry.quantity;
@@ -121,15 +134,19 @@ function computeForecastSummary(forecasts: DailyForecast[]): ForecastingSummary 
   }
 
   let expectedRevenueTrend = 0;
+
   if (dailyRevenues.length >= 2) {
     const mid = Math.floor(dailyRevenues.length / 2);
     const firstHalf = dailyRevenues.slice(0, mid);
     const secondHalf = dailyRevenues.slice(mid);
 
     const avgFirst =
-      firstHalf.reduce((sum, val) => sum + val, 0) / firstHalf.length;
+      firstHalf.reduce((sum, value) => sum + value, 0) /
+      firstHalf.length;
+
     const avgSecond =
-      secondHalf.reduce((sum, val) => sum + val, 0) / secondHalf.length;
+      secondHalf.reduce((sum, value) => sum + value, 0) /
+      secondHalf.length;
 
     if (avgFirst > 0) {
       expectedRevenueTrend = Number(
@@ -145,8 +162,55 @@ function computeForecastSummary(forecasts: DailyForecast[]): ForecastingSummary 
   };
 }
 
+function createEmptyForecast(
+  days: number,
+  generatedAt = new Date().toISOString(),
+  modelUsed = 'Belum tersedia',
+): ForecastingData {
+  return {
+    generatedAt,
+    modelUsed,
+    periodDays: days,
+    forecasts: [],
+    summary: computeForecastSummary([]),
+  };
+}
+
+async function getLatestActualDate(
+  supabase: SupabaseClient,
+): Promise<{ date: string | null; error: boolean }> {
+  const { data, error } = await supabase
+    .from('daily_sales')
+    .select('sale_date')
+    .eq('status', 'sale')
+    .order('sale_date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    console.error(
+      '[GET /api/forecasting] Latest actual date query error:',
+      error,
+    );
+
+    return {
+      date: null,
+      error: true,
+    };
+  }
+
+  return {
+    date: data?.sale_date
+      ? String(data.sale_date).slice(0, 10)
+      : null,
+    error: false,
+  };
+}
+
 async function readDemoForecastingData(
   days: number,
+  menuPrices: Map<string, number>,
+  latestActualDate: string | null,
 ): Promise<ForecastingData | null> {
   try {
     const filePath = path.join(
@@ -164,40 +228,75 @@ async function readDemoForecastingData(
       return null;
     }
 
-    const dates = [...new Set(rows.map((row) => row.date))]
+    const validRows = rows.filter((row) => {
+      if (!row.date) return false;
+
+      if (
+        latestActualDate &&
+        row.date.slice(0, 10) <= latestActualDate
+      ) {
+        return false;
+      }
+
+      return true;
+    });
+
+    if (validRows.length === 0) {
+      return null;
+    }
+
+    const dates = [
+      ...new Set(validRows.map((row) => row.date.slice(0, 10))),
+    ]
       .sort()
       .slice(0, days);
 
-    const selectedRows = rows.filter((row) => dates.includes(row.date));
+    const selectedRows = validRows.filter((row) =>
+      dates.includes(row.date.slice(0, 10)),
+    );
 
-    const forecasts: CompatibleDailyForecast[] = dates.map((date) => ({
-      date,
-      items: selectedRows
-        .filter((row) => row.date === date)
-        .map((row) => {
-          const predictedQuantity = toNumber(row.forecast_mean);
-          const p80DailyShare = toNumber(row.p80_daily_share);
-          const p90DailyShare = toNumber(row.p90_daily_share);
+    const forecasts: CompatibleDailyForecast[] = dates.map(
+      (date) => ({
+        date,
+        items: selectedRows
+          .filter((row) => row.date.slice(0, 10) === date)
+          .map((row) => {
+            const predictedQuantity = toNumber(row.forecast_mean);
+            const p80DailyShare = toNumber(row.p80_daily_share);
+            const p90DailyShare = toNumber(row.p90_daily_share);
 
-          return {
-            menuId: slugifyMenuId(row.item_name),
-            menuName: row.item_name,
-            predictedQuantity,
-            lowerBound: Math.max(0, Math.round(predictedQuantity * 0.85)),
-            upperBound: Math.max(
-              Math.round(predictedQuantity),
-              Math.round(p80DailyShare),
-            ),
-            estimatedRevenue: 0,
-            p80DailyShare,
-            p90DailyShare,
-            weeklyP80Ceil: toNumber(row.weekly_p80_ceil),
-            weeklyP90Ceil: toNumber(row.weekly_p90_ceil),
-            isInactive: isInactiveRow(row.is_inactive),
-            modelUsed: row.model_used,
-          };
-        }),
-    }));
+            const menuId = slugifyMenuId(row.item_name);
+            const menuPrice = menuPrices.get(menuId) ?? 0;
+
+            return {
+              menuId,
+              menuName: row.item_name,
+              predictedQuantity,
+              lowerBound: Math.max(
+                0,
+                Math.round(predictedQuantity * 0.85),
+              ),
+              upperBound: Math.max(
+                Math.round(predictedQuantity),
+                Math.round(p80DailyShare),
+              ),
+              estimatedRevenue: Math.round(
+                predictedQuantity * menuPrice,
+              ),
+              p80DailyShare,
+              p90DailyShare,
+              weeklyP80Ceil: toNumber(row.weekly_p80_ceil),
+              weeklyP90Ceil: toNumber(row.weekly_p90_ceil),
+              isInactive: isInactiveRow(row.is_inactive),
+              modelUsed: row.model_used,
+            };
+          }),
+      }),
+    );
+
+    if (forecasts.length === 0) {
+      return null;
+    }
 
     return {
       generatedAt: new Date().toISOString(),
@@ -207,9 +306,46 @@ async function readDemoForecastingData(
       summary: computeForecastSummary(forecasts),
     };
   } catch (error) {
-    console.warn('[GET /api/forecasting] Demo dataset fallback unavailable:', error);
+    console.warn(
+      '[GET /api/forecasting] Demo dataset fallback unavailable:',
+      error,
+    );
+
     return null;
   }
+}
+
+async function loadJsonForecastLookup(): Promise<
+  Map<string, DemoForecastRow[]>
+> {
+  const map = new Map<string, DemoForecastRow[]>();
+  try {
+    const filePath = path.join(
+      process.cwd(),
+      'public',
+      'demo',
+      'forecast_7_days_v4.json',
+    );
+    const rawData = await readFile(filePath, 'utf8');
+    const cleanData = rawData.replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(cleanData);
+    const rows: DemoForecastRow[] = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.data)
+        ? parsed.data
+        : [];
+
+    for (const row of rows) {
+      const nameKey = String(row?.item_name ?? '').trim().toLowerCase();
+      if (!nameKey) continue;
+      const list = map.get(nameKey) ?? [];
+      list.push(row);
+      map.set(nameKey, list);
+    }
+  } catch (err) {
+    console.warn('[GET /api/forecasting] Gagal memuat lookup model JSON:', err);
+  }
+  return map;
 }
 
 export async function GET(request: NextRequest) {
@@ -219,7 +355,18 @@ export async function GET(request: NextRequest) {
     return auth.error;
   }
 
+  if (!auth.supabase) {
+    return apiError(
+      'INTERNAL_ERROR',
+      'Koneksi database belum tersedia.',
+      500,
+    );
+  }
+
+  const supabase = auth.supabase;
+
   const rawDays = request.nextUrl.searchParams.get('days');
+
   const validation = validateForecastingQuery({
     days: rawDays ?? undefined,
   });
@@ -241,7 +388,19 @@ export async function GET(request: NextRequest) {
   const { days } = validation.data;
 
   try {
-    const { data: latestRun, error: runError } = await auth.supabase
+    const actualResult = await getLatestActualDate(supabase);
+
+    if (actualResult.error) {
+      return apiError(
+        'INTERNAL_ERROR',
+        'Gagal memeriksa tanggal penjualan aktual terakhir.',
+        500,
+      );
+    }
+
+    const latestActualDate = actualResult.date;
+
+    const { data: latestRun, error: runError } = await supabase
       .from('forecast_runs')
       .select('id, generated_at, model_used, horizon_days')
       .order('generated_at', { ascending: false })
@@ -249,7 +408,11 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
 
     if (runError) {
-      console.error('[GET /api/forecasting] Run query error:', runError);
+      console.error(
+        '[GET /api/forecasting] Run query error:',
+        runError,
+      );
+
       return apiError(
         'INTERNAL_ERROR',
         'Gagal mengambil riwayat proses forecasting.',
@@ -257,41 +420,92 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const loadDemoFallback = async () => {
+      const { data: menuRows, error: menuError } = await supabase
+        .from('menus')
+        .select('name, price');
+
+      if (menuError) {
+        console.error(
+          '[GET /api/forecasting] Menu price query error:',
+          menuError,
+        );
+
+        return {
+          data: null,
+          error: true,
+        };
+      }
+
+      const menuPrices = new Map<string, number>();
+      const duplicateMenuIds = new Set<string>();
+
+      for (const menu of menuRows ?? []) {
+        const menuId = slugifyMenuId(menu.name);
+
+        if (menuPrices.has(menuId)) {
+          menuPrices.delete(menuId);
+          duplicateMenuIds.add(menuId);
+          continue;
+        }
+
+        if (duplicateMenuIds.has(menuId)) {
+          continue;
+        }
+
+        menuPrices.set(
+          menuId,
+          Number(menu.price) || 0,
+        );
+      }
+
+      return {
+        data: await readDemoForecastingData(
+          days,
+          menuPrices,
+          latestActualDate,
+        ),
+        error: false,
+      };
+    };
+
     if (!latestRun) {
-      const demoFallback = await readDemoForecastingData(days);
-      if (demoFallback) {
+      const demoResult = await loadDemoFallback();
+
+      if (demoResult.error) {
+        return apiError(
+          'INTERNAL_ERROR',
+          'Gagal mengambil harga menu untuk perhitungan estimasi pendapatan.',
+          500,
+        );
+      }
+
+      if (demoResult.data) {
         return apiSuccess(
-          demoFallback,
-          'Data demo forecasting Data Science berhasil diambil.',
+          demoResult.data,
+          'Data demo forecasting berhasil diambil.',
           200,
           {
             isFallback: true,
             fallbackReason:
-              'Proses forecasting belum pernah dijalankan; menggunakan dataset demo Data Science lokal.',
+              'Proses forecasting belum pernah dijalankan; menggunakan dataset demo yang tanggalnya masih berada setelah penjualan aktual terakhir.',
           },
         );
       }
 
-      const emptyData: ForecastingData = {
-        generatedAt: new Date().toISOString(),
-        modelUsed: 'Belum tersedia',
-        periodDays: days,
-        forecasts: [],
-        summary: computeForecastSummary([]),
-      };
-
       return apiSuccess(
-        emptyData,
-        'Data forecasting belum tersedia',
+        createEmptyForecast(days),
+        'Data forecasting belum tersedia untuk periode setelah penjualan aktual terakhir.',
         200,
         {
           isFallback: true,
-          fallbackReason: 'Proses forecasting belum pernah dijalankan.',
+          fallbackReason:
+            'Proses forecasting belum tersedia atau dataset demo sudah tidak relevan dengan tanggal penjualan aktual terakhir.',
         },
       );
     }
 
-    const { data: forecastRows, error: rowsError } = await auth.supabase
+    const { data: forecastRows, error: rowsError } = await supabase
       .from('menu_forecasts')
       .select(
         'id, menu_id, target_date, predicted_quantity, lower_bound, upper_bound, estimated_revenue, menus!inner(id, name)',
@@ -300,7 +514,11 @@ export async function GET(request: NextRequest) {
       .order('target_date', { ascending: true });
 
     if (rowsError) {
-      console.error('[GET /api/forecasting] Forecasts query error:', rowsError);
+      console.error(
+        '[GET /api/forecasting] Forecasts query error:',
+        rowsError,
+      );
+
       return apiError(
         'INTERNAL_ERROR',
         'Gagal mengambil detail prediksi permintaan menu.',
@@ -309,32 +527,73 @@ export async function GET(request: NextRequest) {
     }
 
     const rows = (forecastRows ?? []) as unknown as MenuForecastRow[];
+    const jsonLookup = await loadJsonForecastLookup();
 
     const weeklyUpperByMenu = new Map<string, number>();
     const weeklyPredByMenu = new Map<string, number>();
+
     for (const row of rows) {
       weeklyUpperByMenu.set(
         row.menu_id,
-        (weeklyUpperByMenu.get(row.menu_id) ?? 0) + (Number(row.upper_bound) || 0),
+        (weeklyUpperByMenu.get(row.menu_id) ?? 0) +
+          (Number(row.upper_bound) || 0),
       );
+
       weeklyPredByMenu.set(
         row.menu_id,
-        (weeklyPredByMenu.get(row.menu_id) ?? 0) + (Number(row.predicted_quantity) || 0),
+        (weeklyPredByMenu.get(row.menu_id) ?? 0) +
+          (Number(row.predicted_quantity) || 0),
       );
     }
 
-    const groupedByDate = new Map<string, CompatibleMenuForecast[]>();
+    const groupedByDate = new Map<
+      string,
+      CompatibleMenuForecast[]
+    >();
 
     for (const row of rows) {
-      const menu = Array.isArray(row.menus) ? row.menus[0] : row.menus;
+      const menu = Array.isArray(row.menus)
+        ? row.menus[0]
+        : row.menus;
+
       if (!menu) continue;
 
       const dateKey = row.target_date.slice(0, 10);
-      const predictedQuantity = Number(row.predicted_quantity) || 0;
+
+      if (
+        latestActualDate &&
+        dateKey <= latestActualDate
+      ) {
+        continue;
+      }
+
+      const predictedQuantity =
+        Number(row.predicted_quantity) || 0;
+
       const lowerBound = Number(row.lower_bound) || 0;
       const upperBound = Number(row.upper_bound) || 0;
-      const weeklyUpper = weeklyUpperByMenu.get(row.menu_id) ?? upperBound;
-      const weeklyPred = weeklyPredByMenu.get(row.menu_id) ?? predictedQuantity;
+
+      const weeklyUpper =
+        weeklyUpperByMenu.get(row.menu_id) ?? upperBound;
+
+      const weeklyPred =
+        weeklyPredByMenu.get(row.menu_id) ??
+        predictedQuantity;
+
+      const jsonRowsForMenu = jsonLookup.get(
+        menu.name.trim().toLowerCase(),
+      );
+      const forecastDow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+      const matchedJsonRow =
+        jsonRowsForMenu?.find((r) => r.date?.slice(0, 10) === dateKey) ??
+        jsonRowsForMenu?.find((r) => {
+          const d = String(r.date ?? '').slice(0, 10);
+          return (
+            /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+            new Date(`${d}T00:00:00Z`).getUTCDay() === forecastDow
+          );
+        }) ??
+        jsonRowsForMenu?.[0];
 
       const item: CompatibleMenuForecast = {
         menuId: row.menu_id,
@@ -342,16 +601,28 @@ export async function GET(request: NextRequest) {
         predictedQuantity,
         lowerBound,
         upperBound,
-        estimatedRevenue: Number(row.estimated_revenue) || 0,
-        p80DailyShare: predictedQuantity,
-        p90DailyShare: upperBound,
-        weeklyP80Ceil: Math.ceil(weeklyPred),
-        weeklyP90Ceil: Math.ceil(weeklyUpper),
-        isInactive: false,
-        modelUsed: latestRun.model_used,
+        estimatedRevenue:
+          Number(row.estimated_revenue) || 0,
+        p80DailyShare: matchedJsonRow
+          ? toNumber(matchedJsonRow.p80_daily_share) || predictedQuantity
+          : predictedQuantity,
+        p90DailyShare: matchedJsonRow
+          ? toNumber(matchedJsonRow.p90_daily_share) || upperBound
+          : upperBound,
+        weeklyP80Ceil: matchedJsonRow
+          ? toNumber(matchedJsonRow.weekly_p80_ceil) || Math.ceil(weeklyPred)
+          : Math.ceil(weeklyPred),
+        weeklyP90Ceil: matchedJsonRow
+          ? toNumber(matchedJsonRow.weekly_p90_ceil) || Math.ceil(weeklyUpper)
+          : Math.ceil(weeklyUpper),
+        isInactive: matchedJsonRow
+          ? isInactiveRow(matchedJsonRow.is_inactive)
+          : false,
+        modelUsed: matchedJsonRow?.model_used?.trim() || latestRun.model_used,
       };
 
       const existing = groupedByDate.get(dateKey);
+
       if (existing) {
         existing.push(item);
       } else {
@@ -359,8 +630,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const forecasts: CompatibleDailyForecast[] = Array.from(groupedByDate.entries())
-      .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+    const forecasts: CompatibleDailyForecast[] = Array.from(
+      groupedByDate.entries(),
+    )
+      .sort(([dateA], [dateB]) =>
+        dateA.localeCompare(dateB),
+      )
       .slice(0, days)
       .map(([date, items]) => ({
         date,
@@ -368,36 +643,18 @@ export async function GET(request: NextRequest) {
       }));
 
     if (forecasts.length === 0) {
-      const demoFallback = await readDemoForecastingData(days);
-      if (demoFallback) {
-        return apiSuccess(
-          demoFallback,
-          'Data demo forecasting Data Science berhasil diambil.',
-          200,
-          {
-            isFallback: true,
-            fallbackReason:
-              'Belum ada baris prediksi menu untuk proses forecasting terbaru; menggunakan dataset demo lokal.',
-          },
-        );
-      }
-
-      const emptyData: ForecastingData = {
-        generatedAt: latestRun.generated_at,
-        modelUsed: latestRun.model_used,
-        periodDays: days,
-        forecasts: [],
-        summary: computeForecastSummary([]),
-      };
-
       return apiSuccess(
-        emptyData,
-        'Data detail forecasting belum tersedia',
+        createEmptyForecast(
+          days,
+          latestRun.generated_at,
+          latestRun.model_used,
+        ),
+        'Belum ada prediksi untuk periode setelah penjualan aktual terakhir.',
         200,
         {
           isFallback: true,
           fallbackReason:
-            'Belum ada baris prediksi menu untuk proses forecasting terbaru.',
+            'Proses forecasting terakhir belum menghasilkan tanggal prediksi setelah transaksi aktual terakhir. Dataset demo lama tidak digunakan.',
         },
       );
     }
@@ -405,16 +662,24 @@ export async function GET(request: NextRequest) {
     const responseData: ForecastingData = {
       generatedAt: latestRun.generated_at,
       modelUsed: latestRun.model_used,
-      periodDays: days,
+      periodDays: forecasts.length,
       forecasts,
       summary: computeForecastSummary(forecasts),
     };
 
-    return apiSuccess(responseData, 'Data forecasting berhasil diambil', 200, {
-      isFallback: false,
-    });
+    return apiSuccess(
+      responseData,
+      'Data forecasting berhasil diambil.',
+      200,
+      {
+        isFallback: false,
+      },
+    );
   } catch (error) {
-    console.error('[GET /api/forecasting] Unexpected error:', error);
+    console.error(
+      '[GET /api/forecasting] Unexpected error:',
+      error,
+    );
 
     return apiError(
       'INTERNAL_ERROR',

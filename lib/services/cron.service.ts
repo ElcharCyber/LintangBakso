@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   addDaysToIsoDate,
   buildDeterministicExecutiveSummary,
@@ -157,6 +159,60 @@ async function cleanupTargetDateRecords(
   }
 }
 
+type JsonForecastEntry = {
+  date: string;
+  item_name: string;
+  model_used: string;
+  forecast_mean: number;
+  p80_daily_share: number;
+  p90_daily_share: number;
+  is_inactive: boolean;
+};
+
+async function loadForecastJsonByItem() {
+  const byItem = new Map<string, JsonForecastEntry[]>();
+  try {
+    const jsonPath = path.resolve(process.cwd(), 'public/demo/forecast_7_days_v4.json');
+    const raw = await readFile(jsonPath, 'utf8');
+    const cleaned = raw.replace(/^\uFEFF/, '').trim();
+    const parsed = JSON.parse(cleaned);
+    const rows = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.data)
+        ? parsed.data
+        : Array.isArray(parsed?.forecasts)
+          ? parsed.forecasts
+          : [];
+
+    for (const r of rows) {
+      const itemName = String(r?.item_name ?? '').trim();
+      if (!itemName) continue;
+      const key = itemName.toLowerCase();
+      const dateStr = String(r?.date ?? '').slice(0, 10);
+      const modelStr = String(r?.model_used ?? 'SARIMAX').trim();
+      const inactiveFlag =
+        String(r?.is_inactive ?? '').toLowerCase() === 'true' ||
+        modelStr.toLowerCase().startsWith('inactive');
+
+      const entry: JsonForecastEntry = {
+        date: dateStr,
+        item_name: itemName,
+        model_used: modelStr,
+        forecast_mean: Number(r?.forecast_mean) || 0,
+        p80_daily_share: Number(r?.p80_daily_share) || 0,
+        p90_daily_share: Number(r?.p90_daily_share) || 0,
+        is_inactive: inactiveFlag,
+      };
+
+      const existing = byItem.get(key) ?? [];
+      existing.push(entry);
+      byItem.set(key, existing);
+    }
+  } catch (err) {
+    console.warn('[Forecasting] Gagal membaca forecast_7_days_v4.json, pakai fallback:', err);
+  }
+  return byItem;
+}
 async function runForecastingStage(
   supabase: ReturnType<typeof createAdminClient>,
   targetDate: string,
@@ -191,12 +247,41 @@ async function runForecastingStage(
   const historyStartDate = addDaysToIsoDate(targetDate, -30);
   const sevenDayStartDate = addDaysToIsoDate(targetDate, -7);
 
-  const { data: salesRows, error: salesError } = await supabase
-    .from('daily_sales')
-    .select('menu_id, sale_date, quantity')
-    .eq('status', 'sale')
-    .gte('sale_date', historyStartDate)
-    .lte('sale_date', historyEndDate);
+  const PAGE_SIZE = 1000;
+  type HistorySaleRow = {
+    menu_id: string;
+    sale_date: string;
+    quantity: number;
+  };
+  const salesRows: HistorySaleRow[] = [];
+  let from = 0;
+  let salesError: { message: string } | null = null;
+
+  while (true) {
+    const { data: batch, error: batchError } = await supabase
+      .from('daily_sales')
+      .select('menu_id, sale_date, quantity')
+      .eq('status', 'sale')
+      .gte('sale_date', historyStartDate)
+      .lte('sale_date', historyEndDate)
+      .order('sale_date', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (batchError) {
+      salesError = batchError;
+      break;
+    }
+
+    const rows = (batch ?? []) as HistorySaleRow[];
+    salesRows.push(...rows);
+
+    if (rows.length < PAGE_SIZE) {
+      break;
+    }
+
+    from += PAGE_SIZE;
+  }
 
   if (salesError) {
     throw new Error(`Gagal memuat histori penjualan: ${salesError.message}`);
@@ -204,15 +289,31 @@ async function runForecastingStage(
 
   const distinctHistoryDates = new Set<string>();
   const distinctLast7Dates = new Set<string>();
+  const distinctDowDates = new Map<number, Set<string>>();
   const qty30ByMenu = new Map<string, number>();
   const qty7ByMenu = new Map<string, number>();
+  const qtyByMenuAndDow = new Map<string, number>();
 
   for (const row of salesRows ?? []) {
     const dateKey = row.sale_date.slice(0, 10);
     const qty = Number(row.quantity) || 0;
+    const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
 
     distinctHistoryDates.add(dateKey);
     qty30ByMenu.set(row.menu_id, (qty30ByMenu.get(row.menu_id) ?? 0) + qty);
+
+    let dowDates = distinctDowDates.get(dow);
+    if (!dowDates) {
+      dowDates = new Set<string>();
+      distinctDowDates.set(dow, dowDates);
+    }
+    dowDates.add(dateKey);
+
+    const menuDowKey = `${row.menu_id}::${dow}`;
+    qtyByMenuAndDow.set(
+      menuDowKey,
+      (qtyByMenuAndDow.get(menuDowKey) ?? 0) + qty,
+    );
 
     if (dateKey >= sevenDayStartDate) {
       distinctLast7Dates.add(dateKey);
@@ -221,13 +322,20 @@ async function runForecastingStage(
   }
 
   const isColdStart = distinctHistoryDates.size < 28;
-  const modelUsed = isColdStart
-    ? 'moving_average_7d_fallback'
-    : 'moving_average_7d';
+  const jsonForecastByItem = await loadForecastJsonByItem();
+  let usedJsonAny = false;
+  let usedFallbackAny = false;
 
-  if (isColdStart) {
+  const initialModelUsed =
+    jsonForecastByItem.size > 0
+      ? 'SARIMAX'
+      : isColdStart
+        ? 'dow_moving_average_fallback'
+        : 'dow_moving_average';
+
+  if (isColdStart && jsonForecastByItem.size === 0) {
     fallbacks.push(
-      `cold_start_moving_average_7d: Histori penjualan hanya ${distinctHistoryDates.size} hari (< 28 hari), menggunakan Moving Average 7-Hari.`,
+      `cold_start_dow_moving_average: Histori penjualan hanya ${distinctHistoryDates.size} hari (< 28 hari), menggunakan rata-rata hari dalam sepekan dengan fallback rata-rata harian.`,
     );
   }
 
@@ -236,7 +344,7 @@ async function runForecastingStage(
     .insert({
       history_start_date: historyStartDate,
       generated_at: new Date().toISOString(),
-      model_used: modelUsed,
+      model_used: initialModelUsed,
       horizon_days: 7,
       status: 'completed',
     })
@@ -252,41 +360,96 @@ async function runForecastingStage(
   const forecastRows: Database['public']['Tables']['menu_forecasts']['Insert'][] =
     [];
   const targetDateQtyByMenu = new Map<string, number>();
+  const menuTotalForecastQty = new Map<string, number>();
 
   let totalPredictedPortions = 0;
   let totalEstimatedRevenue = 0;
   let topPredictedMenu = '';
-  let topMenuTotalQty = -1;
+  let peakDemandDay = targetDate;
+  let peakDayQty = -1;
 
-  for (const menu of menus) {
-    const sumLast7 = qty7ByMenu.get(menu.id) ?? 0;
-    const sumLast30 = qty30ByMenu.get(menu.id) ?? 0;
+  for (let dayOffset = 0; dayOffset < 7; dayOffset += 1) {
+    const forecastDate = addDaysToIsoDate(targetDate, dayOffset);
+    const forecastDow = new Date(`${forecastDate}T00:00:00Z`).getUTCDay();
+    const dowDayCount = distinctDowDates.get(forecastDow)?.size ?? 0;
 
-    let avgDailyQty = 0;
-    if (distinctHistoryDates.size >= 7 && distinctLast7Dates.size > 0) {
-      avgDailyQty = sumLast7 / 7;
-    } else if (distinctLast7Dates.size > 0) {
-      avgDailyQty = sumLast7 / distinctLast7Dates.size;
-    } else if (distinctHistoryDates.size > 0) {
-      avgDailyQty = sumLast30 / distinctHistoryDates.size;
-    }
+    let dailyPortions = 0;
 
-    const predictedQty = Math.max(0, Math.round(avgDailyQty));
-    const lowerBound = Math.max(0, Math.round(predictedQty * 0.85));
-    const upperBound = Math.max(0, Math.round(predictedQty * 1.15));
-    const estimatedRevenue = Math.round(
-      predictedQty * (Number(menu.price) || 0),
-    );
+    for (const menu of menus) {
+      const normalizedMenuName = String(menu.name ?? '').trim().toLowerCase();
+      const itemEntries = jsonForecastByItem.get(normalizedMenuName);
 
-    targetDateQtyByMenu.set(menu.id, predictedQty);
+      let predictedQty = 0;
+      let lowerBound = 0;
+      let upperBound = 0;
 
-    if (predictedQty * 7 > topMenuTotalQty) {
-      topMenuTotalQty = predictedQty * 7;
-      topPredictedMenu = menu.name;
-    }
+      if (itemEntries && itemEntries.length > 0) {
+        const matchedByDow =
+          itemEntries.find((e) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return false;
+            return new Date(`${e.date}T00:00:00Z`).getUTCDay() === forecastDow;
+          }) ?? itemEntries[dayOffset % itemEntries.length];
 
-    for (let dayOffset = 0; dayOffset < 7; dayOffset += 1) {
-      const forecastDate = addDaysToIsoDate(targetDate, dayOffset);
+        usedJsonAny = true;
+
+        if (matchedByDow.is_inactive) {
+          predictedQty = 0;
+          lowerBound = 0;
+          upperBound = 0;
+        } else {
+          predictedQty = Math.max(0, Math.round(matchedByDow.forecast_mean));
+          const rawLower =
+            matchedByDow.p80_daily_share > 0
+              ? matchedByDow.p80_daily_share
+              : predictedQty * 0.85;
+          const rawUpper =
+            matchedByDow.p90_daily_share > 0
+              ? matchedByDow.p90_daily_share
+              : predictedQty * 1.15;
+          lowerBound = Math.max(0, Math.round(rawLower));
+          upperBound = Math.max(lowerBound, Math.round(rawUpper));
+        }
+      } else {
+        usedFallbackAny = true;
+        if (dayOffset === 0) {
+          fallbacks.push(`json_forecast_missing:${menu.name}`);
+        }
+
+        const sumLast7 = qty7ByMenu.get(menu.id) ?? 0;
+        const sumLast30 = qty30ByMenu.get(menu.id) ?? 0;
+        const sumForDow = qtyByMenuAndDow.get(`${menu.id}::${forecastDow}`) ?? 0;
+
+        let baseAvgDailyQty = 0;
+        if (distinctHistoryDates.size >= 7 && distinctLast7Dates.size > 0) {
+          baseAvgDailyQty = sumLast7 / 7;
+        } else if (distinctLast7Dates.size > 0) {
+          baseAvgDailyQty = sumLast7 / distinctLast7Dates.size;
+        } else if (distinctHistoryDates.size > 0) {
+          baseAvgDailyQty = sumLast30 / distinctHistoryDates.size;
+        }
+
+        const avgDailyQty =
+          dowDayCount > 0 ? sumForDow / dowDayCount : baseAvgDailyQty;
+
+        predictedQty = Math.max(0, Math.round(avgDailyQty));
+        lowerBound = Math.max(0, Math.round(predictedQty * 0.85));
+        upperBound = Math.max(0, Math.round(predictedQty * 1.15));
+      }
+
+      const estimatedRevenue = Math.round(
+        predictedQty * (Number(menu.price) || 0),
+      );
+
+      if (dayOffset === 0) {
+        targetDateQtyByMenu.set(menu.id, predictedQty);
+      }
+
+      menuTotalForecastQty.set(
+        menu.id,
+        (menuTotalForecastQty.get(menu.id) ?? 0) + predictedQty,
+      );
+
+      dailyPortions += predictedQty;
       totalPredictedPortions += predictedQty;
       totalEstimatedRevenue += estimatedRevenue;
 
@@ -300,6 +463,35 @@ async function runForecastingStage(
         estimated_revenue: estimatedRevenue,
       });
     }
+
+    if (dailyPortions > peakDayQty) {
+      peakDayQty = dailyPortions;
+      peakDemandDay = forecastDate;
+    }
+  }
+
+  let topMenuTotalQty = -1;
+  for (const menu of menus) {
+    const qtySum = menuTotalForecastQty.get(menu.id) ?? 0;
+    if (qtySum > topMenuTotalQty) {
+      topMenuTotalQty = qtySum;
+      topPredictedMenu = menu.name;
+    }
+  }
+
+  const finalModelUsed = usedJsonAny
+    ? usedFallbackAny
+      ? 'SARIMAX + dow_moving_average_fallback'
+      : 'SARIMAX'
+    : isColdStart
+      ? 'dow_moving_average_fallback'
+      : 'dow_moving_average';
+
+  if (finalModelUsed !== initialModelUsed) {
+    await supabase
+      .from('forecast_runs')
+      .update({ model_used: finalModelUsed })
+      .eq('id', createdRun.id);
   }
 
   if (forecastRows.length > 0) {
@@ -321,7 +513,7 @@ async function runForecastingStage(
     totalPredictedPortions,
     totalEstimatedRevenue,
     topPredictedMenu,
-    peakDemandDay: targetDate,
+    peakDemandDay,
     fallbacks,
   };
 }

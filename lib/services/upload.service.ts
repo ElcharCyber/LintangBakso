@@ -4,6 +4,7 @@ import type { SupabaseServerClient } from '@/lib/api-helpers';
 import type { Database } from '@/lib/supabase/database.types';
 import type { SalesUploadResult } from '@/lib/types';
 import { getMenuCategory } from '@/lib/menu-categories';
+import { runDailyProcessing } from '@/lib/services/cron.service';
 
 export type UploadDetail = {
   field?: string;
@@ -170,6 +171,18 @@ const DATETIME_HEADERS = [
   'date_time',
   'transaction_datetime',
 ] as const;
+
+// Indeks posisi standar untuk format 26 kolom tanpa header
+const HEADERLESS_MENU_NAME_IDX = 2;
+const HEADERLESS_QTY_IDX = 16;
+const HEADERLESS_REVENUE_IDX = 20;
+const HEADERLESS_SUBTOTAL_IDX = 17;
+const HEADERLESS_DATE_IDX = 9;
+const HEADERLESS_IS_REFUND_IDX = 14;
+const HEADERLESS_REFUND_REASON_IDX = 15;
+const HEADERLESS_PAYMENT_METHOD_IDX = 6;
+const HEADERLESS_SALES_CHANNEL_IDX = 5;
+const HEADERLESS_HOUR_IDX = 12;
 
 function findHeaderIndex(
   headerRow: string[],
@@ -343,6 +356,42 @@ function detectCsvDelimiter(firstLine: string): ',' | ';' {
 // Hapus spasi dan tanda ; di akhir nilai (sisa export APOS).
 function cleanCsvCell(value: string): string {
   return value.trim().replace(/;+$/, '').trim();
+}
+
+function splitIfSingleCommaJoinedRow(rows: string[][]): string[][] {
+  return rows.map((row) => {
+    if (row.length === 1 && row[0].includes(',')) {
+      return row[0].split(',').map((cell) => cleanCsvCell(cell));
+    }
+    return row;
+  });
+}
+
+function looksLikeHeaderRow(row: string[]): boolean {
+  if (row.length === 0) return false;
+
+  const firstCell = (row[0] ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(firstCell) || /^\d+(\.\d+)?$/.test(firstCell)) {
+    return false;
+  }
+
+  const normalized = row.map(normalizeHeader);
+  const allCandidates: readonly string[] = [
+    ...MENU_NAME_HEADERS,
+    ...MENU_CODE_HEADERS,
+    ...QUANTITY_HEADERS,
+    ...REVENUE_HEADERS,
+    ...DATE_HEADERS,
+    ...PAYMENT_METHOD_HEADERS,
+    ...SALES_CHANNEL_HEADERS,
+    ...HOUR_HEADERS,
+  ];
+
+  const matchCount = normalized.filter((col) =>
+    allCandidates.includes(col),
+  ).length;
+
+  return matchCount >= 2;
 }
 
 function parseCsvRows(buffer: Buffer): string[][] {
@@ -785,7 +834,9 @@ export async function processSalesUpload({
   // 2. Parse file CSV / XLSX terlebih dahulu sebelum membuat record di upload_batches
   let rawRows: string[][];
   try {
-    rawRows = format === 'xlsx' ? parseXlsxRows(buffer) : parseCsvRows(buffer);
+    const parsed =
+      format === 'xlsx' ? parseXlsxRows(buffer) : parseCsvRows(buffer);
+    rawRows = splitIfSingleCommaJoinedRow(parsed);
   } catch (error) {
     const parseMessage =
       error instanceof FileParseError
@@ -797,7 +848,7 @@ export async function processSalesUpload({
     ]);
   }
 
-  if (rawRows.length < 2) {
+  if (rawRows.length === 0) {
     const emptyMsg =
       'File laporan tidak memiliki baris data penjualan untuk diproses.';
 
@@ -806,24 +857,86 @@ export async function processSalesUpload({
     ]);
   }
 
-  // 3. Validasi struktur header kolom wajib sebelum insert ke upload_batches
-  const headerRow = rawRows[0].map(normalizeHeader);
-  const dataRows = rawRows.slice(1);
-  const totalRows = dataRows.length;
+  // 3. Deteksi otomatis apakah baris pertama adalah header atau langsung data transaksi (headerless)
+  const hasHeader = looksLikeHeaderRow(rawRows[0]);
+  const headerRow = hasHeader ? rawRows[0].map(normalizeHeader) : [];
+  const dataRows = hasHeader ? rawRows.slice(1) : rawRows;
 
-  const menuNameIdx = findHeaderIndex(headerRow, MENU_NAME_HEADERS);
-  const menuCodeIdx = findHeaderIndex(headerRow, MENU_CODE_HEADERS);
-  const quantityIdx = findHeaderIndex(headerRow, QUANTITY_HEADERS);
-  const revenueIdx = findHeaderIndex(headerRow, REVENUE_HEADERS);
-  const dateIdx = findHeaderIndex(headerRow, DATE_HEADERS);
-  const isRefundIdx = findHeaderIndex(headerRow, IS_REFUND_HEADERS);
-  const eventTypeIdx = findHeaderIndex(headerRow, EVENT_TYPE_HEADERS);
-  const refundReasonIdx = findHeaderIndex(headerRow, REFUND_REASON_HEADERS);
-  const paymentMethodIdx = findHeaderIndex(headerRow, PAYMENT_METHOD_HEADERS);
-  const salesChannelIdx = findHeaderIndex(headerRow, SALES_CHANNEL_HEADERS);
-  const hourIdx = findHeaderIndex(headerRow, HOUR_HEADERS);
-  const timeIdx = findHeaderIndex(headerRow, TIME_HEADERS);
-  const datetimeIdx = findHeaderIndex(headerRow, DATETIME_HEADERS);
+  if (dataRows.length === 0) {
+    const emptyMsg =
+      'File laporan tidak memiliki baris data penjualan untuk diproses.';
+
+    throw new UploadServiceError('VALIDATION_ERROR', emptyMsg, 422, [
+      { field: 'file', message: emptyMsg },
+    ]);
+  }
+
+  const totalRows = dataRows.length;
+  const maxRowLength = Math.max(...dataRows.map((r) => r.length), 0);
+
+  let menuNameIdx = hasHeader
+    ? findHeaderIndex(headerRow, MENU_NAME_HEADERS)
+    : HEADERLESS_MENU_NAME_IDX;
+  let menuCodeIdx = hasHeader
+    ? findHeaderIndex(headerRow, MENU_CODE_HEADERS)
+    : -1;
+  let quantityIdx = hasHeader
+    ? findHeaderIndex(headerRow, QUANTITY_HEADERS)
+    : HEADERLESS_QTY_IDX;
+  let revenueIdx = hasHeader
+    ? findHeaderIndex(headerRow, REVENUE_HEADERS)
+    : HEADERLESS_REVENUE_IDX;
+  let dateIdx = hasHeader
+    ? findHeaderIndex(headerRow, DATE_HEADERS)
+    : HEADERLESS_DATE_IDX;
+  let isRefundIdx = hasHeader
+    ? findHeaderIndex(headerRow, IS_REFUND_HEADERS)
+    : HEADERLESS_IS_REFUND_IDX;
+  const eventTypeIdx = hasHeader
+    ? findHeaderIndex(headerRow, EVENT_TYPE_HEADERS)
+    : -1;
+  let refundReasonIdx = hasHeader
+    ? findHeaderIndex(headerRow, REFUND_REASON_HEADERS)
+    : HEADERLESS_REFUND_REASON_IDX;
+  let paymentMethodIdx = hasHeader
+    ? findHeaderIndex(headerRow, PAYMENT_METHOD_HEADERS)
+    : HEADERLESS_PAYMENT_METHOD_IDX;
+  let salesChannelIdx = hasHeader
+    ? findHeaderIndex(headerRow, SALES_CHANNEL_HEADERS)
+    : HEADERLESS_SALES_CHANNEL_IDX;
+  let hourIdx = hasHeader
+    ? findHeaderIndex(headerRow, HOUR_HEADERS)
+    : HEADERLESS_HOUR_IDX;
+  const timeIdx = hasHeader
+    ? findHeaderIndex(headerRow, TIME_HEADERS)
+    : -1;
+  const datetimeIdx = hasHeader
+    ? findHeaderIndex(headerRow, DATETIME_HEADERS)
+    : -1;
+
+  // Fallback otomatis ke struktur posisi 26 kolom jika header tidak sesuai nama standar APOS
+  if (
+    hasHeader &&
+    (menuNameIdx === -1 || quantityIdx === -1 || revenueIdx === -1) &&
+    maxRowLength >= 21
+  ) {
+    menuNameIdx = menuNameIdx !== -1 ? menuNameIdx : HEADERLESS_MENU_NAME_IDX;
+    quantityIdx = quantityIdx !== -1 ? quantityIdx : HEADERLESS_QTY_IDX;
+    revenueIdx = revenueIdx !== -1 ? revenueIdx : HEADERLESS_REVENUE_IDX;
+    dateIdx = dateIdx !== -1 ? dateIdx : HEADERLESS_DATE_IDX;
+    isRefundIdx = isRefundIdx !== -1 ? isRefundIdx : HEADERLESS_IS_REFUND_IDX;
+    refundReasonIdx =
+      refundReasonIdx !== -1 ? refundReasonIdx : HEADERLESS_REFUND_REASON_IDX;
+    paymentMethodIdx =
+      paymentMethodIdx !== -1
+        ? paymentMethodIdx
+        : HEADERLESS_PAYMENT_METHOD_IDX;
+    salesChannelIdx =
+      salesChannelIdx !== -1
+        ? salesChannelIdx
+        : HEADERLESS_SALES_CHANNEL_IDX;
+    hourIdx = hourIdx !== -1 ? hourIdx : HEADERLESS_HOUR_IDX;
+  }
 
   const missingColumns: UploadDetail[] = [];
 
@@ -892,13 +1005,23 @@ export async function processSalesUpload({
 
   for (let i = 0; i < dataRows.length; i += 1) {
     const row = dataRows[i];
-    const rowNumber = i + 2; // Baris 1 adalah header
+    const rowNumber = hasHeader ? i + 2 : i + 1;
     const rowField = `row_${rowNumber}`;
 
     const rawCode = menuCodeIdx !== -1 ? (row[menuCodeIdx] ?? '').trim() : '';
     const rawName = menuNameIdx !== -1 ? (row[menuNameIdx] ?? '').trim() : '';
     const rawQty = (row[quantityIdx] ?? '').trim();
-    const rawRevenue = (row[revenueIdx] ?? '').trim();
+
+    const primaryRevenue = (row[revenueIdx] ?? '').trim();
+    const fallbackSubtotal =
+      !hasHeader && maxRowLength > HEADERLESS_SUBTOTAL_IDX
+        ? (row[HEADERLESS_SUBTOTAL_IDX] ?? '').trim()
+        : '';
+    const rawRevenue =
+      !isIgnorableCell(primaryRevenue) || isIgnorableCell(fallbackSubtotal)
+        ? primaryRevenue
+        : fallbackSubtotal;
+
     const rawDate = dateIdx !== -1 ? (row[dateIdx] ?? '').trim() : '';
     const rawIsRefund = isRefundIdx !== -1 ? (row[isRefundIdx] ?? '').trim() : '';
     const rawEventType =
@@ -1076,6 +1199,7 @@ export async function processSalesUpload({
   }
 
   // 8. Agregasi quantity dan revenue di memory per (sale_date, menu_id, status, payment_method, sales_channel, visit_hour)
+  // 8. Agregasi quantity dan revenue di memory sesuai breakdown kolom daily_sales
   const aggregatedSales = new Map<string, ValidatedSaleRow>();
 
   for (const entry of parsedEntries) {
@@ -1089,13 +1213,12 @@ export async function processSalesUpload({
       continue;
     }
 
+    const normalizedReason = entry.refund_reason ?? '';
     const key = [
       entry.sale_date,
       resolvedMenu.id,
       entry.status,
-      entry.payment_method,
-      entry.sales_channel,
-      String(entry.visit_hour),
+      normalizedReason,
     ].join('::');
 
     const existing = aggregatedSales.get(key);
@@ -1138,7 +1261,7 @@ export async function processSalesUpload({
     );
   }
 
-  // 9. Bersihkan record upload_batches lama yang berstatus failed (jika ada) agar upload ulang tidak bentrok constraint file_hash
+  // 9. Bersihkan record upload_batches lama yang berstatus failed (jika ada) agar upload ulang tidak bentrok
   if (failedBatchIds.length > 0) {
     const { error: cleanupError } = await supabase
       .from('upload_batches')
@@ -1150,108 +1273,88 @@ export async function processSalesUpload({
     }
   }
 
-  // 10. Simpan batch valid ke upload_batches & bulk upsert ke daily_sales per chunk 1.000 baris
+const batchPayload: Database['public']['Tables']['upload_batches']['Insert'] = {
+    uploaded_by: userId,
+    file_name: file.name,
+    file_hash: fileHash,
+    format,
+    validation_status: invalidRowCount === 0 ? 'valid' : 'partial',
+    validation_message:
+      invalidRowCount > 0
+        ? `${invalidRowCount} baris gagal divalidasi (tanggal laporan: ${reportDate}).`
+        : null,
+    total_rows: totalRows,
+    error_rows: invalidRowCount,
+  };
+
   const { data: createdBatch, error: batchInsertError } = await supabase
     .from('upload_batches')
-    .insert({
-      uploaded_by: userId,
-      file_name: file.name,
-      format,
-      file_hash: fileHash,
-      total_rows: totalRows,
-      error_rows: invalidRowCount,
-      validation_status: invalidRowCount > 0 ? 'partial' : 'valid',
-    })
-    .select(
-      'id, file_name, format, total_rows, error_rows, uploaded_at, uploaded_by',
-    )
+    .insert(batchPayload)
+    .select('*')
     .single();
 
   if (batchInsertError || !createdBatch) {
     console.error('[processSalesUpload] Batch insert error:', batchInsertError);
     throw new UploadServiceError(
       'INTERNAL_ERROR',
-      'Gagal menyimpan metadata batch upload ke database.',
+      batchInsertError?.message
+        ? `Gagal menyimpan batch unggahan data penjualan: ${batchInsertError.message}`
+        : 'Gagal menyimpan batch unggahan data penjualan.',
       500,
     );
   }
 
-  type DailySaleUpsertPayload =
-    Database['public']['Tables']['daily_sales']['Insert'] & {
-      payment_method: string;
-      sales_channel: string;
-      visit_hour: number;
-    };
+const salesInsertPayload: Database['public']['Tables']['daily_sales']['Insert'][] =
+    validRows.map((item) => ({
+      upload_id: createdBatch.id,
+      menu_id: item.menu_id,
+      sale_date: item.sale_date,
+      quantity: item.quantity,
+      revenue: item.revenue,
+      status: item.status,
+      refund_reason: item.refund_reason,
+    }));
 
-  const salesPayload: DailySaleUpsertPayload[] = validRows.map((row) => ({
-    upload_id: createdBatch.id,
-    menu_id: row.menu_id,
-    sale_date: row.sale_date,
-    quantity: row.quantity,
-    revenue: row.revenue,
-    status: row.status,
-    refund_reason: row.refund_reason,
-    payment_method: row.payment_method,
-    sales_channel: row.sales_channel,
-    visit_hour: row.visit_hour,
-  }));
-
-  const UPSERT_CHUNK_SIZE = 1000;
-  let salesInsertError: { code?: string; message: string } | null = null;
-
-  for (let start = 0; start < salesPayload.length; start += UPSERT_CHUNK_SIZE) {
-    const chunk = salesPayload.slice(start, start + UPSERT_CHUNK_SIZE);
-    const { error: chunkError } = await supabase
-      .from('daily_sales')
-      .upsert(
-        chunk as unknown as Database['public']['Tables']['daily_sales']['Insert'][],
-        {
-          onConflict:
-            'sale_date,menu_id,status,payment_method,sales_channel,visit_hour',
-        },
-      );
-
-    if (chunkError) {
-      salesInsertError = chunkError;
-      break;
-    }
-  }
+  const { error: salesInsertError } = await supabase
+    .from('daily_sales')
+    .insert(salesInsertPayload);
 
   if (salesInsertError) {
     console.error('[processSalesUpload] Sales insert error:', salesInsertError);
-    // Rollback batch jika gagal menyimpan daily_sales agar file_hash tidak terkunci
-    const { error: rollbackError } = await supabase
+    await supabase
       .from('upload_batches')
-      .delete()
+      .update({ validation_status: 'failed' })
       .eq('id', createdBatch.id);
-
-    if (rollbackError) {
-      console.error('[processSalesUpload] Batch rollback error:', rollbackError);
-    }
-
-    if (salesInsertError.code === '23505') {
-      throw new UploadServiceError(
-        'CONFLICT',
-        'Data penjualan untuk tanggal dan menu tersebut sudah tercatat di database.',
-        409,
-      );
-    }
 
     throw new UploadServiceError(
       'INTERNAL_ERROR',
-      `Gagal menyimpan baris penjualan ke database: ${salesInsertError.message}`,
+      salesInsertError.message
+        ? `Gagal menyimpan detail transaksi penjualan: ${salesInsertError.message}`
+        : 'Gagal menyimpan detail transaksi penjualan.',
       500,
+    );
+  }
+
+  const maxSaleDate = validRows.reduce(
+    (latest, item) => (item.sale_date > latest ? item.sale_date : latest),
+    validRows[0]?.sale_date ?? reportDate,
+  );
+  const [y, m, d] = maxSaleDate.split('-').map(Number);
+  const nextUtc = new Date(Date.UTC(y, m - 1, d + 1));
+  const targetForecastDate = nextUtc.toISOString().slice(0, 10);
+
+  try {
+    await runDailyProcessing(targetForecastDate, true);
+  } catch (cronError) {
+    console.warn(
+      '[processSalesUpload] Auto runDailyProcessing warning:',
+      cronError,
     );
   }
 
   return {
-    batchId: createdBatch.id,
-    fileName: createdBatch.file_name,
-    format: createdBatch.format,
-    totalRows: createdBatch.total_rows,
-    errorRows: createdBatch.error_rows,
-    processedRows: createdBatch.total_rows - createdBatch.error_rows,
-    uploadedAt: createdBatch.uploaded_at,
-    uploadedBy: createdBatch.uploaded_by,
-  };
+    ...createdBatch,
+    processed_rows: validRows.length,
+    errors: rowErrors,
+  } as unknown as SalesUploadResult;
 }

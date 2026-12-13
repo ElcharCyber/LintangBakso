@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState } from 'react';
@@ -16,6 +15,7 @@ import {
 import type {
   ShoppingListData,
   ForecastingData,
+  InventoryItem,
 } from '@/lib/types';
 
 import {
@@ -28,13 +28,6 @@ import {
   updateShoppingItemStatus,
 } from '@/lib/services/shopping.service';
 
-interface ShoppingListProps {
-  data: ShoppingListData;
-  forecastingData?: ForecastingData | null;
-  onSuccess?: () => void;
-  previewMode?: boolean;
-}
-
 type ShoppingTab = 'tomorrow' | 'history';
 
 interface MenuPreparation {
@@ -43,9 +36,18 @@ interface MenuPreparation {
   totalQuantity: number;
 }
 
+interface ShoppingListProps {
+  data: ShoppingListData;
+  forecastingData?: ForecastingData | null;
+  inventoryData: InventoryItem[];
+  onSuccess?: () => void;
+  previewMode?: boolean;
+}
+
 export default function ShoppingList({
   data,
   forecastingData,
+  inventoryData,
   onSuccess,
   previewMode = false,
 }: ShoppingListProps) {
@@ -425,6 +427,95 @@ export default function ShoppingList({
         )}
       </section>
 
+      {/* INVENTORY INTEGRATION */}
+      <section className="shopping-preparation-section">
+        <div className="shopping-preparation-heading">
+          <div className="shopping-preparation-title">
+            <div className="shopping-stat-icon shopping-stat-icon--green">
+              <ShoppingBasket size={21} />
+            </div>
+
+            <div>
+              <span className="shopping-eyebrow">
+                INVENTORY INTEGRATION
+              </span>
+
+              <h3>Persediaan Bahan Baku</h3>
+
+              <p>
+                Data bahan dan stok aktual yang digunakan sebagai
+                referensi kebutuhan belanja.
+              </p>
+            </div>
+          </div>
+
+          <span className="shopping-forecast-badge">
+            {inventoryData.length} Jenis Bahan
+          </span>
+        </div>
+
+        {inventoryData.length > 0 ? (
+          <div className="shopping-preparation-table-wrapper">
+            <table className="shopping-preparation-table">
+              <thead>
+                <tr>
+                  <th>Nama Bahan</th>
+                  <th>Kategori</th>
+                  <th className="text-right">Stok Saat Ini</th>
+                  <th className="text-right">Stok Minimum</th>
+                  <th className="text-center">Status</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {inventoryData.map((ingredient) => (
+                  <tr key={ingredient.id}>
+                    <td>
+                      <strong>{ingredient.name}</strong>
+                    </td>
+
+                    <td>
+                      {ingredient.category.replaceAll('_', ' ')}
+                    </td>
+
+                    <td className="text-right shopping-number-strong">
+                      {formatNumber(ingredient.currentStock)}{' '}
+                      {ingredient.unitStock}
+                    </td>
+
+                    <td className="text-right">
+                      {formatNumber(ingredient.minimumStock)}{' '}
+                      {ingredient.unitStock}
+                    </td>
+
+                    <td className="text-center">
+                      <span
+                        className={
+                          ingredient.status === 'aman'
+                            ? 'shopping-status shopping-status--safe'
+                            : ingredient.status === 'menipis'
+                              ? 'shopping-status shopping-status--warning'
+                              : 'shopping-status shopping-status--danger'
+                        }
+                      >
+                        {ingredient.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="shopping-history-empty">
+            <h3>Data Inventaris Belum Tersedia</h3>
+            <p>
+              Daftar bahan akan muncul setelah data Inventory berhasil dimuat.
+            </p>
+          </div>
+        )}
+      </section>
+
       {/* SUMMARY BAHAN BAKU */}
       <div className="shopping-redesign-summary">
         <article className="shopping-stat-card">
@@ -434,8 +525,8 @@ export default function ShoppingList({
 
           <div>
             <span>Total Bahan Baku</span>
-            <strong>{items.length}</strong>
-            <small>Jenis bahan baku</small>
+            <strong>{inventoryData.length}</strong>
+            <small>Jenis bahan di inventaris</small>
           </div>
         </article>
 

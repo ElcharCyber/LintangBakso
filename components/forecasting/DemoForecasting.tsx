@@ -1,18 +1,18 @@
-
 'use client';
 
-import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   CalendarDays,
   ChartNoAxesCombined,
-  CircleDollarSign,
+  ChevronRight,
   RefreshCw,
-  TriangleAlert,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import {
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -21,32 +21,40 @@ import {
   YAxis,
 } from 'recharts';
 
-import type { MenuCategory, SalesData } from '@/lib/types';
-import { getMenuCategory } from '@/lib/menu-categories';
+import type {
+  DailyForecast,
+  ForecastingData,
+  MenuForecast,
+} from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
 
-interface DemoForecastRow {
+interface ActualForecastRecord {
   date: string;
-  item_name: string;
-  model_used: string;
-  forecast_mean: string | number;
-  estimated_revenue: string | number;
-  p80_daily_share: string | number;
-  p90_daily_share: string | number;
-  weekly_p80_ceil: string | number;
-  weekly_p90_ceil: string | number;
-  is_inactive: string | boolean;
-  category: MenuCategory;
+  menuId?: string;
+  menuName: string;
+  quantity: number;
+  revenue?: number;
+}
+
+interface ExtendedMenuForecast extends MenuForecast {
+  category?: string | null;
+  modelUsed?: string | null;
+  demandTier?: string | null;
 }
 
 interface DemoForecastingProps {
-  data: DemoForecastRow[];
-  salesData: SalesData | null;
-  salesError: string;
+  data: ForecastingData;
+  isFallback: boolean;
+  fallbackReason: string;
   onRefresh: () => void;
+  actuals?: ActualForecastRecord[];
 }
 
-interface ChartDatum {
+interface ForecastTableRow extends ExtendedMenuForecast {
+  date: string;
+}
+
+interface DailyChartDatum {
   date: string;
   actualQuantity: number | null;
   forecastQuantity: number | null;
@@ -54,526 +62,472 @@ interface ChartDatum {
   forecastRevenue: number | null;
 }
 
-interface TableDatum {
-  date: string;
+interface MenuSummary {
   menuName: string;
-  category: MenuCategory;
+  category: ForecastCategory;
   modelUsed: string;
-  actualQuantity: number | null;
-  forecastQuantity: number | null;
-  actualRevenue: number | null;
-  forecastRevenue: number | null;
-  kitchenStockRecommendation: string;
-  operationalStatus: 'darurat' | 'perlu-dipersiapkan' | 'aman';
-  preparationQuantity: number;
+  totalQuantity: number;
+  totalRevenue: number;
 }
 
-type OperationalStatusFilter = 'all' | TableDatum['operationalStatus'];
 type DetailMetricFilter = 'all' | 'portion' | 'revenue';
 
-function toNumber(value: string | number) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
+type ForecastCategory =
+  | 'bakso'
+  | 'bundle_package'
+  | 'gorengan'
+  | 'ice_cream_aice'
+  | 'mie'
+  | 'minuman'
+  | 'tambahan'
+  | 'uncategorized';
 
-function isInactive(value: string | boolean) {
-  return value === true || String(value).toLowerCase() === 'true';
-}
+type CategoryFilter = 'all' | ForecastCategory;
+
+const CATEGORY_OPTIONS: ForecastCategory[] = [
+  'bakso',
+  'bundle_package',
+  'gorengan',
+  'ice_cream_aice',
+  'mie',
+  'minuman',
+  'tambahan',
+  'uncategorized',
+];
+
+const MENU_CATEGORY_MAP: Record<string, ForecastCategory> = {
+  'bakso goreng': 'bakso',
+  'bakso isi keju': 'bakso',
+  'bakso jagung': 'bakso',
+  'bakso jamur': 'bakso',
+  'bakso jumbo merekah': 'bakso',
+  'bakso kecil': 'bakso',
+  'bakso kotak': 'bakso',
+  'bakso mercon besar': 'bakso',
+  'bakso telur asin': 'bakso',
+  'bakso urat jumbo': 'bakso',
+  'bakso urat kecil': 'bakso',
+  'halus special': 'bakso',
+  tetelan: 'bakso',
+
+  'goreng isi ayam': 'gorengan',
+  'goreng kembang': 'gorengan',
+  'goreng panjang': 'gorengan',
+  somay: 'gorengan',
+  tahu: 'gorengan',
+  'tahu putih': 'gorengan',
+  'pangsit mie': 'gorengan',
+
+  'choco malt': 'ice_cream_aice',
+  'chocolate crispy': 'ice_cream_aice',
+  'coffee crispy': 'ice_cream_aice',
+  'miki double choco': 'ice_cream_aice',
+  'miki miki stik': 'ice_cream_aice',
+  'nanas stik': 'ice_cream_aice',
+  'semangka stik': 'ice_cream_aice',
+  'strawbery crispy': 'ice_cream_aice',
+  'sundae coklat': 'ice_cream_aice',
+  'sweet corn': 'ice_cream_aice',
+  'taro crispy': 'ice_cream_aice',
+
+  'mie ayam': 'mie',
+  'mie barbeque': 'mie',
+  'mie gebres': 'mie',
+  'mie kuning/putih': 'mie',
+  'mie spicy barbeque': 'mie',
+
+  'air mineral': 'minuman',
+  'air putih': 'minuman',
+  'es jeruk': 'minuman',
+  'es teh tawar': 'minuman',
+  'es teh/lemontea refill': 'minuman',
+  'es teler large': 'minuman',
+  'es teler regular': 'minuman',
+  'jeruk hangat': 'minuman',
+  'teh botol': 'minuman',
+  'teh hangat': 'minuman',
+  'teh hangat tawar': 'minuman',
+
+  'isi telor ayam': 'tambahan',
+  'isi telor puyuh': 'tambahan',
+  kemasan: 'tambahan',
+  lontong: 'tambahan',
+};
+
+const CATEGORY_LABELS: Record<ForecastCategory, string> = {
+  bakso: 'Bakso',
+  bundle_package: 'Bundle Package',
+  gorengan: 'Gorengan',
+  ice_cream_aice: 'Ice Cream Aice',
+  mie: 'Mie',
+  minuman: 'Minuman',
+  tambahan: 'Tambahan',
+  uncategorized: 'Uncategorized',
+};
 
 function numberFormat(value: number) {
   return new Intl.NumberFormat('id-ID').format(Math.round(value));
 }
 
 function formatDate(value: string, withYear = false) {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
   return new Intl.DateTimeFormat('id-ID', {
     weekday: withYear ? 'long' : undefined,
     day: 'numeric',
     month: 'short',
     ...(withYear ? { year: 'numeric' as const } : {}),
-  }).format(new Date(`${value.slice(0, 10)}T00:00:00`));
+  }).format(date);
 }
 
-function formatPeriod(start: string, end: string) {
-  if (!start || !end) return 'Periode belum tersedia';
+function getPeriodLabel(forecasts: DailyForecast[]) {
+  if (forecasts.length === 0) {
+    return 'Periode belum tersedia';
+  }
 
-  return `${formatDate(start)} – ${formatDate(end, true)}`;
+  const dates = forecasts
+    .map((day) => day.date.slice(0, 10))
+    .sort((a, b) => a.localeCompare(b));
+
+  const firstDate = dates[0];
+  const lastDate = dates[dates.length - 1];
+
+  if (firstDate === lastDate) {
+    return formatDate(firstDate, true);
+  }
+
+  const lastYear = new Date(`${lastDate}T00:00:00`).getFullYear();
+
+  return `${formatDate(firstDate)} – ${formatDate(lastDate)} ${lastYear}`;
 }
 
 function normalizeMenuName(value: string) {
   return value.trim().toLowerCase();
 }
 
-function getCategoryLabel(category: MenuCategory) {
-  return {
-    bakso: 'Bakso',
-    bundle_package: 'Bundle Package',
-    gorengan: 'Gorengan',
-    ice_cream_aice: 'Ice Cream Aice',
-    mie: 'Mie',
-    minuman: 'Minuman',
-    tambahan: 'Tambahan',
-    uncategorized: 'Uncategorized',
-  }[category];
-}
-
-function getOperationalStatus(
-  forecastQuantity: number | null,
-  averageActualQuantity: number,
-): {
-  operationalStatus: TableDatum['operationalStatus'];
-  preparationQuantity: number;
-} {
-  if (!forecastQuantity || forecastQuantity <= 0) {
-    return {
-      operationalStatus: 'aman',
-      preparationQuantity: 0,
-    };
-  }
-
-  const preparationQuantity = Math.max(20, Math.ceil(forecastQuantity));
-
-  if (
-    averageActualQuantity > 0 &&
-    forecastQuantity > averageActualQuantity * 1.5
-  ) {
-    return {
-      operationalStatus: 'darurat',
-      preparationQuantity,
-    };
-  }
-
-  return {
-    operationalStatus: 'perlu-dipersiapkan',
-    preparationQuantity,
-  };
+function getMenuCategory(menuName: string): ForecastCategory {
+  return MENU_CATEGORY_MAP[normalizeMenuName(menuName)] ?? 'uncategorized';
 }
 
 export default function DemoForecasting({
   data,
-  salesData,
-  salesError,
+  isFallback,
   onRefresh,
+  actuals = [],
 }: DemoForecastingProps) {
   const [draftMenuSearch, setDraftMenuSearch] = useState('');
-  const [draftCategory, setDraftCategory] = useState<
-    MenuCategory | 'all'
-  >('all');
-
-  const [menuSearch, setMenuSearch] = useState('');
-  const [category, setCategory] = useState<MenuCategory | 'all'>('all');
-
-  const [draftOperationalStatus, setDraftOperationalStatus] =
-    useState<OperationalStatusFilter>('all');
-
-  const [operationalStatus, setOperationalStatus] =
-    useState<OperationalStatusFilter>('all');
-
   const [draftDetailMetric, setDraftDetailMetric] =
     useState<DetailMetricFilter>('all');
+  const [draftCategory, setDraftCategory] =
+    useState<CategoryFilter>('all');
 
+  const [menuSearch, setMenuSearch] = useState('');
   const [detailMetric, setDetailMetric] =
     useState<DetailMetricFilter>('all');
+  const [selectedCategory, setSelectedCategory] =
+    useState<CategoryFilter>('all');
 
   const [filterNotice, setFilterNotice] = useState(false);
+  const [filterNoticeVersion, setFilterNoticeVersion] = useState(0);
 
+  useEffect(() => {
+    if (!filterNotice) return;
+
+    const timeout = window.setTimeout(() => {
+      setFilterNotice(false);
+    }, 2200);
+
+    return () => window.clearTimeout(timeout);
+  }, [filterNotice, filterNoticeVersion]);
+
+  // Seluruh data proyeksi.
   const summary = useMemo(() => {
-    const forecastDailyMap = new Map<
-      string,
-      { date: string; quantity: number; menus: Set<string> }
-    >();
-
-    const modelCounts = new Map<string, number>();
-
-    data.forEach((row) => {
-      const quantity = toNumber(row.forecast_mean);
-      const inactive = isInactive(row.is_inactive);
-
-      const day = forecastDailyMap.get(row.date) ?? {
-        date: row.date,
-        quantity: 0,
-        menus: new Set<string>(),
-      };
-
-      if (!inactive) {
-        day.quantity += quantity;
-        day.menus.add(row.item_name);
-
-        modelCounts.set(
-          row.model_used,
-          (modelCounts.get(row.model_used) ?? 0) + 1,
-        );
-      }
-
-      forecastDailyMap.set(row.date, day);
-    });
-
-    const forecastDaily = Array.from(forecastDailyMap.values())
-      .map((day) => ({
-        date: day.date,
-        quantity: day.quantity,
-        menuCount: day.menus.size,
-      }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    const actualDailyMap = new Map<
-      string,
-      { date: string; quantity: number; revenue: number }
-    >();
-
-    const actualMenuMap = new Map<
-      string,
-      {
-        quantity: number;
-        revenue: number;
-        dates: Set<string>;
-      }
-    >();
-
-    salesData?.sales.forEach((sale) => {
-      const date = sale.date.slice(0, 10);
-      const normalizedMenuName = normalizeMenuName(sale.menuName);
-
-      const day = actualDailyMap.get(date) ?? {
-        date,
-        quantity: 0,
-        revenue: 0,
-      };
-
-      day.quantity += sale.quantity;
-      day.revenue += sale.revenue;
-      actualDailyMap.set(date, day);
-
-      const menu = actualMenuMap.get(normalizedMenuName) ?? {
-        quantity: 0,
-        revenue: 0,
-        dates: new Set<string>(),
-      };
-
-      menu.quantity += sale.quantity;
-      menu.revenue += sale.revenue;
-      menu.dates.add(date);
-      actualMenuMap.set(normalizedMenuName, menu);
-    });
-
-    const actualDaily = Array.from(actualDailyMap.values()).sort(
-      (a, b) => a.date.localeCompare(b.date),
-    );
-
-    const actualTotalQuantity = actualDaily.reduce(
-      (total, day) => total + day.quantity,
-      0,
-    );
-
-    const actualTotalRevenue = actualDaily.reduce(
-      (total, day) => total + day.revenue,
-      0,
-    );
-
-    const averageRevenuePerPortion =
-      actualTotalQuantity > 0
-        ? actualTotalRevenue / actualTotalQuantity
-        : 0;
-
-    // Tabel hanya dibentuk dari data forecasting yang aktif.
-    // Data aktual hanya dipasangkan jika tanggal dan menu cocok.
-    const tableData: TableDatum[] = data
-      .filter((row) => !isInactive(row.is_inactive))
-      .map((row) => {
-        const date = row.date.slice(0, 10);
-        const normalizedMenuName = normalizeMenuName(row.item_name);
-        const forecastQuantity = toNumber(row.forecast_mean);
-
-        const actualMenu = actualMenuMap.get(normalizedMenuName);
-
-        const matchingSales = salesData?.sales.filter(
-          (sale) =>
-            sale.date.slice(0, 10) === date &&
-            normalizeMenuName(sale.menuName) === normalizedMenuName,
-        ) ?? [];
-
-        const actualQuantity =
-          matchingSales.length > 0
-            ? matchingSales.reduce(
-                (total, sale) => total + sale.quantity,
-                0,
-              )
-            : null;
-
-        const actualRevenue =
-          matchingSales.length > 0
-            ? matchingSales.reduce(
-                (total, sale) => total + sale.revenue,
-                0,
-              )
-            : null;
-
-        const averageActualQuantity =
-          actualMenu && actualMenu.dates.size > 0
-            ? actualMenu.quantity / actualMenu.dates.size
-            : 0;
-
-        const forecastRevenue =
-          toNumber(row.estimated_revenue) > 0
-            ? toNumber(row.estimated_revenue)
-            : averageRevenuePerPortion > 0
-              ? forecastQuantity * averageRevenuePerPortion
-              : null;
-
-        const status = getOperationalStatus(
-          forecastQuantity,
-          averageActualQuantity,
-        );
-
-        return {
-          date,
-          menuName: row.item_name,
-          category: row.category,
-          modelUsed: row.model_used,
-          actualQuantity,
-          forecastQuantity,
-          actualRevenue,
-          forecastRevenue,
-          kitchenStockRecommendation:
-            forecastQuantity <= 0 ||
-            status.operationalStatus === 'aman'
-              ? 'Tidak ada'
-              : `Siapkan bahan untuk ${numberFormat(
-                  status.preparationQuantity,
-                )} porsi`,
-          operationalStatus: status.operationalStatus,
-          preparationQuantity: status.preparationQuantity,
-        };
-      })
+    const tableData: ForecastTableRow[] = data.forecasts
+      .flatMap((day) =>
+        day.items.map((item) => ({
+          ...(item as ExtendedMenuForecast),
+          date: day.date.slice(0, 10),
+        })),
+      )
       .sort(
         (a, b) =>
           a.date.localeCompare(b.date) ||
           a.menuName.localeCompare(b.menuName),
       );
 
-    const totalQuantity = forecastDaily.reduce(
-      (total, day) => total + day.quantity,
+    return { tableData };
+  }, [data.forecasts]);
+
+  // Filter nama menu dan kategori.
+  const filteredTableData = useMemo(() => {
+    const normalizedSearch = normalizeMenuName(menuSearch);
+
+    return summary.tableData.filter((row) => {
+      const menuKey = normalizeMenuName(row.menuName);
+      const category = getMenuCategory(row.menuName);
+
+      const matchesSearch =
+        !normalizedSearch || menuKey.includes(normalizedSearch);
+
+      const matchesCategory =
+        selectedCategory === 'all' || category === selectedCategory;
+
+      return matchesSearch && matchesCategory;
+    });
+  }, [menuSearch, selectedCategory, summary.tableData]);
+
+  // Kelompokkan data proyeksi berdasarkan menu.
+  const groupedMenuForecasts = useMemo<MenuSummary[]>(() => {
+    const menuMap = new Map<string, MenuSummary>();
+
+    for (const row of filteredTableData) {
+      const key = normalizeMenuName(row.menuName);
+
+      const current = menuMap.get(key) ?? {
+        menuName: row.menuName,
+        category: getMenuCategory(row.menuName),
+        modelUsed: row.modelUsed || data.modelUsed || 'Belum tersedia',
+        totalQuantity: 0,
+        totalRevenue: 0,
+      };
+
+      current.totalQuantity += Number(row.predictedQuantity) || 0;
+      current.totalRevenue += Number(row.estimatedRevenue) || 0;
+
+      menuMap.set(key, current);
+    }
+
+    return Array.from(menuMap.values()).sort((a, b) =>
+      a.menuName.localeCompare(b.menuName),
+    );
+  }, [filteredTableData, data.modelUsed]);
+
+  // Data aktual mengikuti menu yang lolos filter.
+  const filteredActuals = useMemo(() => {
+    const selectedMenuNames = new Set(
+      filteredTableData.map((row) => normalizeMenuName(row.menuName)),
+    );
+
+    return actuals.filter((row) =>
+      selectedMenuNames.has(normalizeMenuName(row.menuName)),
+    );
+  }, [actuals, filteredTableData]);
+
+  // Ringkasan proyeksi harian.
+  const filteredSummary = useMemo(() => {
+    const dailyMap = new Map<
+      string,
+      {
+        date: string;
+        quantity: number;
+        revenue: number;
+      }
+    >();
+
+    for (const row of filteredTableData) {
+      const day = dailyMap.get(row.date) ?? {
+        date: row.date,
+        quantity: 0,
+        revenue: 0,
+      };
+
+      day.quantity += Number(row.predictedQuantity) || 0;
+      day.revenue += Number(row.estimatedRevenue) || 0;
+
+      dailyMap.set(row.date, day);
+    }
+
+    const forecastDaily = Array.from(dailyMap.values()).sort(
+      (a, b) => a.date.localeCompare(b.date),
+    );
+
+    const totalQuantity = filteredTableData.reduce(
+      (total, row) =>
+        total + (Number(row.predictedQuantity) || 0),
       0,
     );
 
-    const totalForecastRevenue = forecastDaily.reduce((total, day) => {
-      const dayRevenue = data
-        .filter(
-          (row) =>
-            row.date.slice(0, 10) === day.date &&
-            !isInactive(row.is_inactive),
-        )
-        .reduce((sum, row) => {
-          const directRevenue = toNumber(row.estimated_revenue);
-
-          if (directRevenue > 0) return sum + directRevenue;
-
-          return (
-            sum +
-            toNumber(row.forecast_mean) * averageRevenuePerPortion
-          );
-        }, 0);
-
-      return total + dayRevenue;
-    }, 0);
-
-    const estimatedWasteLoss = totalForecastRevenue * 0.1;
+    const totalRevenue = filteredTableData.reduce(
+      (total, row) =>
+        total + (Number(row.estimatedRevenue) || 0),
+      0,
+    );
 
     const peakDay = [...forecastDaily].sort(
       (a, b) => b.quantity - a.quantity,
     )[0];
 
-    const modelNames = Array.from(modelCounts.keys()).sort();
+    const forecastDailyWithTrend = forecastDaily.map((day, index) => {
+      const previousDay = forecastDaily[index - 1];
 
-    const forecastStart = forecastDaily[0]?.date ?? '';
-    const forecastEnd =
-      forecastDaily[forecastDaily.length - 1]?.date ?? '';
+      let trend: 'naik' | 'turun' | 'stabil' | 'awal' = 'awal';
+
+      if (previousDay) {
+        if (day.quantity > previousDay.quantity) {
+          trend = 'naik';
+        } else if (day.quantity < previousDay.quantity) {
+          trend = 'turun';
+        } else {
+          trend = 'stabil';
+        }
+      }
+
+      return { ...day, trend };
+    });
 
     return {
-      forecastDaily,
-      actualDaily,
+      forecastDailyWithTrend,
       totalQuantity,
-      totalForecastRevenue,
-      estimatedWasteLoss,
+      totalRevenue,
       peakDay,
-      modelNames,
-      forecastPeriod: formatPeriod(forecastStart, forecastEnd),
-      tableData,
-      menuNames: Array.from(
-        new Set(tableData.map((row) => row.menuName)),
-      ).sort(),
     };
-  }, [data, salesData]);
+  }, [filteredTableData]);
 
-  const filteredTableData = useMemo(() => {
-    const normalizedSearch = normalizeMenuName(menuSearch);
+  // Data grafik aktual dan proyeksi.
+  const filteredChartData = useMemo<DailyChartDatum[]>(() => {
+    const chartMap = new Map<string, DailyChartDatum>();
 
-    return summary.tableData.filter(
-      (row) =>
-        (category === 'all' || row.category === category) &&
-        (operationalStatus === 'all' ||
-          row.operationalStatus === operationalStatus) &&
-        (!normalizedSearch ||
-          normalizeMenuName(row.menuName).includes(normalizedSearch)),
-    );
-  }, [
-    category,
-    menuSearch,
-    operationalStatus,
-    summary.tableData,
-  ]);
+    const createEmptyDatum = (date: string): DailyChartDatum => ({
+      date,
+      actualQuantity: null,
+      forecastQuantity: null,
+      actualRevenue: null,
+      forecastRevenue: null,
+    });
 
-  // Grafik tetap menggabungkan data aktual dan proyeksi.
-  // Aktual diambil dari riwayat penjualan, bukan dari tabel proyeksi.
-  const filteredChartData = useMemo<ChartDatum[]>(() => {
-    const chartMap = new Map<
-      string,
-      {
-        date: string;
-        actualQuantity: number;
-        forecastQuantity: number;
-        actualRevenue: number;
-        forecastRevenue: number;
-        hasActualQuantity: boolean;
-        hasForecastQuantity: boolean;
-        hasActualRevenue: boolean;
-        hasForecastRevenue: boolean;
+    for (const row of filteredActuals) {
+      const date = row.date.slice(0, 10);
+      const current = chartMap.get(date) ?? createEmptyDatum(date);
+
+      current.actualQuantity =
+        (current.actualQuantity ?? 0) +
+        (Number(row.quantity) || 0);
+
+      if (row.revenue !== undefined && row.revenue !== null) {
+        current.actualRevenue =
+          (current.actualRevenue ?? 0) +
+          (Number(row.revenue) || 0);
       }
-    >();
-
-    const normalizedSearch = normalizeMenuName(menuSearch);
-
-    salesData?.sales.forEach((sale) => {
-      const saleCategory = getMenuCategory(sale.menuName);
-
-      if (
-        category !== 'all' &&
-        saleCategory !== category
-      ) {
-        return;
-      }
-
-      if (
-        normalizedSearch &&
-        !normalizeMenuName(sale.menuName).includes(normalizedSearch)
-      ) {
-        return;
-      }
-
-      const date = sale.date.slice(0, 10);
-
-      const current = chartMap.get(date) ?? {
-        date,
-        actualQuantity: 0,
-        forecastQuantity: 0,
-        actualRevenue: 0,
-        forecastRevenue: 0,
-        hasActualQuantity: false,
-        hasForecastQuantity: false,
-        hasActualRevenue: false,
-        hasForecastRevenue: false,
-      };
-
-      current.actualQuantity += sale.quantity;
-      current.actualRevenue += sale.revenue;
-      current.hasActualQuantity = true;
-      current.hasActualRevenue = true;
 
       chartMap.set(date, current);
-    });
+    }
 
-    filteredTableData.forEach((row) => {
-      const current = chartMap.get(row.date) ?? {
-        date: row.date,
-        actualQuantity: 0,
-        forecastQuantity: 0,
-        actualRevenue: 0,
-        forecastRevenue: 0,
-        hasActualQuantity: false,
-        hasForecastQuantity: false,
-        hasActualRevenue: false,
-        hasForecastRevenue: false,
-      };
+    const forecastDates = filteredTableData
+      .map((row) => row.date.slice(0, 10))
+      .filter(Boolean)
+      .sort();
+    const firstForecastDate = forecastDates[0];
 
-      if (row.forecastQuantity !== null) {
-        current.forecastQuantity += row.forecastQuantity;
-        current.hasForecastQuantity = true;
+    for (const row of filteredTableData) {
+      const date = row.date.slice(0, 10);
+      const current =
+        chartMap.get(date) ?? createEmptyDatum(date);
+
+      current.forecastQuantity =
+        (current.forecastQuantity ?? 0) +
+        (Number(row.predictedQuantity) || 0);
+
+      current.forecastRevenue =
+        (current.forecastRevenue ?? 0) +
+        (Number(row.estimatedRevenue) || 0);
+
+      chartMap.set(date, current);
+    }
+
+    const sortedEntries = Array.from(chartMap.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+
+    if (firstForecastDate) {
+      const firstForecastIndex = sortedEntries.findIndex(
+        (entry) => entry.date === firstForecastDate,
+      );
+
+      if (firstForecastIndex > 0) {
+        for (let i = firstForecastIndex - 1; i >= 0; i -= 1) {
+          const prev = sortedEntries[i];
+          if (prev.actualQuantity !== null || prev.actualRevenue !== null) {
+            if (prev.forecastQuantity === null && prev.actualQuantity !== null) {
+              prev.forecastQuantity = prev.actualQuantity;
+            }
+            if (prev.forecastRevenue === null && prev.actualRevenue !== null) {
+              prev.forecastRevenue = prev.actualRevenue;
+            }
+            break;
+          }
+        }
       }
+    }
 
-      if (row.forecastRevenue !== null) {
-        current.forecastRevenue += row.forecastRevenue;
-        current.hasForecastRevenue = true;
-      }
-
-      chartMap.set(row.date, current);
-    });
-
-    return Array.from(chartMap.values())
-      .map((row) => ({
-        date: row.date,
-        actualQuantity: row.hasActualQuantity
-          ? row.actualQuantity
-          : null,
-        forecastQuantity: row.hasForecastQuantity
-          ? row.forecastQuantity
-          : null,
-        actualRevenue: row.hasActualRevenue
-          ? row.actualRevenue
-          : null,
-        forecastRevenue: row.hasForecastRevenue
-          ? row.forecastRevenue
-          : null,
-      }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-  }, [category, filteredTableData, menuSearch, salesData]);
+    return sortedEntries;
+  }, [filteredActuals, filteredTableData]);
 
   const applyFilters = () => {
     setMenuSearch(draftMenuSearch);
-    setCategory(draftCategory);
-    setOperationalStatus(draftOperationalStatus);
     setDetailMetric(draftDetailMetric);
+    setSelectedCategory(draftCategory);
+
     setFilterNotice(true);
+    setFilterNoticeVersion((version) => version + 1);
   };
 
+  const resetFilters = () => {
+    setDraftMenuSearch('');
+    setDraftDetailMetric('all');
+    setDraftCategory('all');
+
+    setMenuSearch('');
+    setDetailMetric('all');
+    setSelectedCategory('all');
+
+    setFilterNotice(true);
+    setFilterNoticeVersion((version) => version + 1);
+  };
+
+  const periodLabel = getPeriodLabel(data.forecasts);
+  const hasForecast = filteredTableData.length > 0;
+  const hasActual = filteredActuals.length > 0;
+
+  // Empat kartu status setelah filter.
   const cards = [
     {
       title: 'Total Permintaan',
-      value: `${numberFormat(summary.totalQuantity)} porsi`,
-      description: `Prediksi 7 hari • ${summary.forecastPeriod}`,
+      value: `${numberFormat(filteredSummary.totalQuantity)} porsi`,
+      description: hasForecast
+        ? `Total permintaan terproyeksi selama ${data.periodDays} hari.`
+        : 'Belum ada data permintaan yang sesuai filter.',
       icon: ChartNoAxesCombined,
     },
     {
-      title: 'Prediksi Kerugian Food Waste',
-      value:
-        summary.totalForecastRevenue > 0
-          ? formatCurrency(summary.estimatedWasteLoss)
-          : 'Belum tersedia',
-      description:
-        summary.totalForecastRevenue > 0
-          ? 'Estimasi 10% dari omzet proyeksi DS'
-          : 'Data omzet proyeksi belum tersedia',
-      icon: TriangleAlert,
+      title: 'Perkiraan Omzet Proyeksi',
+      value: formatCurrency(filteredSummary.totalRevenue),
+      description: !hasForecast
+        ? 'Belum ada estimasi omzet.'
+        : isFallback
+          ? 'Estimasi simulasi dari dataset demo, bukan omzet aktual.'
+          : 'Akumulasi estimasi omzet dari API Forecasting.',
+      icon: ChartNoAxesCombined,
     },
     {
       title: 'Hari Puncak',
-      value: summary.peakDay
-        ? formatDate(summary.peakDay.date, true)
+      value: filteredSummary.peakDay
+        ? formatDate(filteredSummary.peakDay.date, true)
         : '-',
-      description: summary.peakDay
-        ? `${numberFormat(summary.peakDay.quantity)} porsi diproyeksikan`
-        : 'Data belum tersedia',
+      description: filteredSummary.peakDay
+        ? `${numberFormat(filteredSummary.peakDay.quantity)} porsi diproyeksikan.`
+        : 'Data belum tersedia.',
       icon: CalendarDays,
     },
     {
-      title: 'Perkiraan Omzet Proyeksi',
-      value:
-        summary.totalForecastRevenue > 0
-          ? formatCurrency(summary.totalForecastRevenue)
-          : 'Belum tersedia',
+      title: 'Prediksi Kerugian Food Waste',
+      value: 'Belum tersedia',
       description:
-        summary.totalForecastRevenue > 0
-          ? 'Diambil langsung dari hasil proyeksi DS'
-          : 'Data omzet proyeksi belum tersedia',
-      icon: CircleDollarSign,
+        'Data kerugian Food Waste belum tersedia untuk dihitung.',
+      icon: TrendingDown,
     },
   ];
 
@@ -582,12 +536,15 @@ export default function DemoForecasting({
       <section className="forecast-status-row">
         <div className="forecast-status-chip">
           <CalendarDays size={14} />
-          Periode proyeksi: {summary.forecastPeriod}
+          Periode proyeksi: {periodLabel}
         </div>
 
         <div className="forecast-status-chip">
-          <Activity size={14} />
-          Model: {summary.modelNames.join(', ') || 'Tidak tersedia'}
+          {isFallback
+            ? hasForecast
+              ? 'Data Fallback'
+              : 'Fallback: Data Belum Tersedia'
+            : 'Data Forecasting API'}
         </div>
       </section>
 
@@ -597,15 +554,10 @@ export default function DemoForecasting({
         </div>
       )}
 
-      {salesError && (
-        <div className="forecast-inline-warning" role="alert">
-          <TriangleAlert size={18} />
-          <p>{salesError}</p>
-        </div>
-      )}
-
       <div className="forecast-section-toolbar">
-        <p>Ringkasan proyeksi permintaan menu selama 7 hari</p>
+        <p>
+          Ringkasan proyeksi permintaan untuk {data.periodDays} hari.
+        </p>
 
         <button
           type="button"
@@ -617,6 +569,7 @@ export default function DemoForecasting({
         </button>
       </div>
 
+      {/* Filter Forecasting */}
       <section className="forecast-filter-panel forecast-filter-panel--top">
         <div className="forecast-filter-grid">
           <div className="forecast-filter-field">
@@ -636,32 +589,39 @@ export default function DemoForecasting({
             />
 
             <datalist id="forecast-menu-options">
-              {summary.menuNames.map((menuName) => (
-                <option key={menuName} value={menuName} />
-              ))}
+              {Array.from(
+                new Set(
+                  summary.tableData.map((row) => row.menuName),
+                ),
+              )
+                .sort()
+                .map((menuName) => (
+                  <option key={menuName} value={menuName} />
+                ))}
             </datalist>
           </div>
 
           <div className="forecast-filter-field">
-            <label htmlFor="forecast-operational-status">
-              Tindakan Operasional
+            <label htmlFor="forecast-category">
+              Kategori Menu
             </label>
 
             <select
-              id="forecast-operational-status"
-              value={draftOperationalStatus}
+              id="forecast-category"
+              value={draftCategory}
               onChange={(event) =>
-                setDraftOperationalStatus(
-                  event.target.value as OperationalStatusFilter,
+                setDraftCategory(
+                  event.target.value as CategoryFilter,
                 )
               }
             >
-              <option value="all">Semua Status</option>
-              <option value="darurat">Darurat</option>
-              <option value="perlu-dipersiapkan">
-                Perlu Dipersiapkan
-              </option>
-              <option value="aman">Aman</option>
+              <option value="all">Semua Kategori</option>
+
+              {CATEGORY_OPTIONS.map((category) => (
+                <option key={category} value={category}>
+                  {CATEGORY_LABELS[category]}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -684,35 +644,9 @@ export default function DemoForecasting({
               <option value="revenue">Proyeksi Omzet</option>
             </select>
           </div>
-
-          <div className="forecast-filter-field">
-            <label htmlFor="forecast-category">
-              Kategori Menu
-            </label>
-
-            <select
-              id="forecast-category"
-              value={draftCategory}
-              onChange={(event) =>
-                setDraftCategory(
-                  event.target.value as MenuCategory | 'all',
-                )
-              }
-            >
-              <option value="all">Semua Kategori</option>
-              <option value="bakso">Bakso</option>
-              <option value="bundle_package">Bundle Package</option>
-              <option value="gorengan">Gorengan</option>
-              <option value="ice_cream_aice">Ice Cream Aice</option>
-              <option value="mie">Mie</option>
-              <option value="minuman">Minuman</option>
-              <option value="tambahan">Tambahan</option>
-              <option value="uncategorized">Uncategorized</option>
-            </select>
-          </div>
         </div>
 
-        <div className="forecast-filter-actions">
+        <div className="forecast-filter-actions forecast-filter-actions--right">
           <button
             type="button"
             className="forecast-filter-button"
@@ -720,9 +654,18 @@ export default function DemoForecasting({
           >
             Terapkan Filter
           </button>
+
+          <button
+            type="button"
+            className="forecast-secondary-button"
+            onClick={resetFilters}
+          >
+            Reset Filter
+          </button>
         </div>
       </section>
 
+      {/* Empat kartu status tepat setelah filter. */}
       <section className="forecast-summary-grid">
         {cards.map((card) => {
           const Icon = card.icon;
@@ -752,313 +695,278 @@ export default function DemoForecasting({
         })}
       </section>
 
+      {/* Grafik */}
       <div className="forecast-chart-grid">
         <section className="forecast-panel">
-          <div className="forecast-panel-heading forecast-demand-heading">
+          <div className="forecast-panel-heading">
             <div>
-              <h2>Tren Permintaan</h2>
+              <h2>Aktual vs Proyeksi Demand</h2>
               <p>
-                Jumlah porsi aktual dan proyeksi 7 hari ke depan
+                Penjualan aktual dibandingkan proyeksi permintaan.
               </p>
-            </div>
-
-            <div className="forecast-chart-legend">
-              <span className="forecast-chart-legend-item">
-                <i className="forecast-chart-legend--actual" />
-                Aktual
-              </span>
-
-              <span className="forecast-chart-legend-item">
-                <i className="forecast-chart-legend--forecast" />
-                Proyeksi
-              </span>
             </div>
           </div>
 
           <div className="forecast-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={filteredChartData}
-                margin={{ top: 12, right: 18, left: 2, bottom: 5 }}
-              >
-                <CartesianGrid
-                  stroke="#edf1ed"
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
+            {filteredChartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={filteredChartData}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    stroke="#edf1ed"
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
 
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={(value: string) => formatDate(value)}
-                  tick={{ fill: '#54816d', fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={(value: string) =>
+                      formatDate(value)
+                    }
+                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
 
-                <YAxis
-                  tick={{ fill: '#54816d', fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                  label={{
-                    value: 'Porsi',
-                    angle: -90,
-                    position: 'insideLeft',
-                  }}
-                />
+                  <YAxis
+                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                    allowDecimals={false}
+                  />
 
-                <Tooltip
-                  labelFormatter={(value) =>
-                    formatDate(String(value), true)
-                  }
-                  formatter={(value, name) => [
-                    `${numberFormat(Number(value))} porsi`,
-                    name === 'actualQuantity' ? 'Aktual' : 'Proyeksi',
-                  ]}
-                />
+                  <Tooltip
+                    labelFormatter={(value) =>
+                      formatDate(String(value), true)
+                    }
+                    formatter={(value, name) => [
+                      `${numberFormat(Number(value))} porsi`,
+                      name === 'Aktual' ? 'Aktual' : 'Proyeksi',
+                    ]}
+                  />
 
-                <Line
-                  type="monotone"
-                  dataKey="actualQuantity"
-                  name="actualQuantity"
-                  stroke="#087b4b"
-                  strokeWidth={3}
-                  connectNulls
-                  dot={{ r: 3, fill: '#087b4b' }}
-                  activeDot={{ r: 6 }}
-                />
+                  <Legend
+                    verticalAlign="top"
+                    align="right"
+                    height={32}
+                  />
 
-                <Line
-                  type="monotone"
-                  dataKey="forecastQuantity"
-                  name="forecastQuantity"
-                  stroke="#dc2626"
-                  strokeWidth={3}
-                  connectNulls
-                  dot={{ r: 3, fill: '#dc2626' }}
-                  activeDot={{ r: 6 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+                  <Line
+                    type="monotone"
+                    dataKey="actualQuantity"
+                    name="Aktual"
+                    stroke="#16A34A"
+                    strokeWidth={3}
+                    connectNulls={false}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 6 }}
+                  />
+
+                  <Line
+                    type="monotone"
+                    dataKey="forecastQuantity"
+                    name="Proyeksi"
+                    stroke="#DC2626"
+                    strokeWidth={3}
+                    connectNulls={false}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 6 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="forecast-table-empty">
+                Data aktual dan proyeksi belum tersedia.
+              </p>
+            )}
           </div>
+
+          {!hasActual && (
+            <p className="forecast-table-note">
+              Belum ada transaksi aktual untuk menu yang sesuai filter
+              dari API penjualan.
+            </p>
+          )}
         </section>
 
         <section className="forecast-panel">
           <div className="forecast-panel-heading">
             <div>
-              <h2>Tren Omzet</h2>
+              <h2>Tren Estimasi Omzet</h2>
               <p>
-                Omzet aktual dan perkiraan omzet proyeksi 7 hari ke depan
+                Perbandingan omzet aktual dan estimasi omzet proyeksi.
               </p>
-            </div>
-
-            <div className="forecast-chart-legend">
-              <span className="forecast-chart-legend-item">
-                <i className="forecast-chart-legend--actual" />
-                Aktual
-              </span>
-
-              <span className="forecast-chart-legend-item">
-                <i className="forecast-chart-legend--forecast" />
-                Proyeksi
-              </span>
             </div>
           </div>
 
           <div className="forecast-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={filteredChartData}
-                margin={{ top: 12, right: 18, left: 2, bottom: 5 }}
-              >
-                <CartesianGrid
-                  stroke="#edf1ed"
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
+            {filteredChartData.some(
+              (item) =>
+                item.forecastRevenue !== null ||
+                item.actualRevenue !== null,
+            ) ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={filteredChartData}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    stroke="#edf1ed"
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
 
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={(value: string) => formatDate(value)}
-                  tick={{ fill: '#54816d', fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={(value: string) =>
+                      formatDate(value)
+                    }
+                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
 
-                <YAxis
-                  tick={{ fill: '#54816d', fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(value: number) =>
-                    `Rp${numberFormat(value / 1000)}rb`
-                  }
-                />
+                  <YAxis
+                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(value: number) =>
+                      `Rp${numberFormat(value / 1000)}rb`
+                    }
+                  />
 
-                <Tooltip
-                  labelFormatter={(value) =>
-                    formatDate(String(value), true)
-                  }
-                  formatter={(value, name) => [
-                    formatCurrency(Number(value)),
-                    name === 'actualRevenue' ? 'Aktual' : 'Proyeksi',
-                  ]}
-                />
+                  <Tooltip
+                    labelFormatter={(value) =>
+                      formatDate(String(value), true)
+                    }
+                    formatter={(value, name) => [
+                      formatCurrency(Number(value)),
+                      name === 'Omzet Aktual'
+                        ? 'Omzet Aktual'
+                        : 'Estimasi Omzet',
+                    ]}
+                  />
 
-                <Line
-                  type="monotone"
-                  dataKey="actualRevenue"
-                  name="actualRevenue"
-                  stroke="#087b4b"
-                  strokeWidth={3}
-                  connectNulls
-                  dot={{ r: 3, fill: '#087b4b' }}
-                  activeDot={{ r: 6 }}
-                />
+                  <Legend
+                    verticalAlign="top"
+                    align="right"
+                    height={32}
+                  />
 
-                <Line
-                  type="monotone"
-                  dataKey="forecastRevenue"
-                  name="forecastRevenue"
-                  stroke="#dc2626"
-                  strokeWidth={3}
-                  connectNulls
-                  dot={{ r: 3, fill: '#dc2626' }}
-                  activeDot={{ r: 6 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+                  <Line
+                    type="monotone"
+                    dataKey="actualRevenue"
+                    name="Omzet Aktual"
+                    stroke="#16A34A"
+                    strokeWidth={3}
+                    connectNulls={false}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 6 }}
+                  />
+
+                  <Line
+                    type="monotone"
+                    dataKey="forecastRevenue"
+                    name="Estimasi Omzet"
+                    stroke="#DC2626"
+                    strokeWidth={3}
+                    connectNulls={false}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 6 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="forecast-table-empty">
+                Data omzet belum tersedia.
+              </p>
+            )}
           </div>
         </section>
       </div>
 
+      {/* Rincian proyeksi setiap menu */}
       <section className="forecast-panel">
         <div className="forecast-panel-heading">
           <div>
-            <h2>Rincian Permintaan 7 Hari</h2>
+            <h2>Rincian Proyeksi Setiap Menu</h2>
             <p>
-              Rincian menu berdasarkan hasil proyeksi 7 hari ke depan.
-              Data aktual ditampilkan jika tersedia pada tanggal yang sama.
+              Pilih menu untuk melihat proyeksi permintaan dan kebutuhan
+              bahan atau Ingredients Menu.
             </p>
           </div>
         </div>
 
         <p className="forecast-filter-result">
-          Menampilkan <strong>{filteredTableData.length}</strong> baris
-          dari <strong>{summary.tableData.length}</strong> data proyeksi.
+          Menampilkan <strong>{groupedMenuForecasts.length}</strong>{' '}
+          menu dari <strong>{summary.tableData.length}</strong> data
+          proyeksi.
         </p>
 
         <div className="forecast-table-scroll">
           <table className="forecast-daily-table">
             <thead>
               <tr>
-                <th>Tanggal</th>
                 <th>Nama Menu</th>
-                <th>Kategori Menu</th>
-                <th>Model Digunakan</th>
+                <th>Kategori</th>
+                <th>Model</th>
 
                 {detailMetric !== 'revenue' && (
-                  <>
-                    <th className="text-right">Proyeksi Porsi</th>
-                    <th className="text-right">Aktual Porsi</th>
-                  </>
+                  <th className="text-right">Total Porsi</th>
                 )}
 
                 {detailMetric !== 'portion' && (
-                  <>
-                    <th className="text-right">Proyeksi Omzet</th>
-                    <th className="text-right">Aktual Omzet</th>
-                  </>
+                  <th className="text-right">Total Omzet</th>
                 )}
 
-                <th>Rekomendasi Stok Dapur</th>
-                <th>Tindakan Operasional</th>
-                <th>Aksi</th>
+                <th className="text-right">Aksi</th>
               </tr>
             </thead>
 
             <tbody>
-              {filteredTableData.map((row) => (
-                <tr key={`${row.date}-${row.menuName}`}>
-                  <td>{formatDate(row.date, true)}</td>
+              {groupedMenuForecasts.map((menu) => {
+                const menuKey = normalizeMenuName(menu.menuName);
 
-                  <td className="forecast-menu-name">
-                    {row.menuName}
-                  </td>
+                return (
+                  <tr key={menuKey}>
+                    <td className="forecast-menu-name">
+                      {menu.menuName}
+                    </td>
 
-                  <td>
-                    <span
-                      className={`forecast-category forecast-category--${row.category}`}
-                    >
-                      {getCategoryLabel(row.category)}
-                    </span>
-                  </td>
+                    <td>{CATEGORY_LABELS[menu.category]}</td>
 
-                  <td>{row.modelUsed || 'Tidak tersedia'}</td>
+                    <td>{menu.modelUsed}</td>
 
-                  {detailMetric !== 'revenue' && (
-                    <>
+                    {detailMetric !== 'revenue' && (
                       <td className="text-right forecast-quantity">
-                        {row.forecastQuantity !== null
-                          ? numberFormat(row.forecastQuantity)
-                          : 'Tidak tersedia'}
+                        {numberFormat(menu.totalQuantity)}
                       </td>
+                    )}
 
-                      <td className="text-right forecast-quantity">
-                        {row.actualQuantity !== null
-                          ? numberFormat(row.actualQuantity)
-                          : 'Belum tersedia'}
-                      </td>
-                    </>
-                  )}
-
-                  {detailMetric !== 'portion' && (
-                    <>
+                    {detailMetric !== 'portion' && (
                       <td className="text-right">
-                        {row.forecastRevenue !== null
-                          ? formatCurrency(row.forecastRevenue)
-                          : 'Tidak tersedia'}
+                        {formatCurrency(menu.totalRevenue)}
                       </td>
+                    )}
 
-                      <td className="text-right">
-                        {row.actualRevenue !== null
-                          ? formatCurrency(row.actualRevenue)
-                          : 'Belum tersedia'}
-                      </td>
-                    </>
-                  )}
-
-                  <td>{row.kitchenStockRecommendation}</td>
-
-                  <td>
-                    <span
-                      className={`forecast-operational-action forecast-operational-action--${row.operationalStatus}`}
-                    >
-                      {row.operationalStatus === 'aman'
-                        ? 'Aman'
-                        : row.operationalStatus === 'darurat'
-                          ? 'Darurat'
-                          : `Perlu Dipersiapkan (${numberFormat(
-                              row.preparationQuantity,
-                            )} porsi)`}
-                    </span>
-                  </td>
-
-                  <td>
-                    <Link
-                      href={`/forecasting/${encodeURIComponent(
-                        row.menuName,
-                      )}?date=${encodeURIComponent(row.date)}`}
-                      className="forecast-detail-link"
-                    >
-                      Lihat Rincian
-                    </Link>
-                  </td>
-                </tr>
-              ))}
+                    <td className="text-right">
+                      <Link
+                        href={`/forecasting/${encodeURIComponent(menu.menuName)}`}
+                        className="forecast-secondary-button"
+                      >
+                        <ChevronRight size={15} />
+                        Lihat Rincian
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
 
-          {filteredTableData.length === 0 && (
+          {groupedMenuForecasts.length === 0 && (
             <p className="forecast-table-empty">
               Tidak ada data proyeksi yang sesuai dengan filter.
             </p>
@@ -1066,11 +974,80 @@ export default function DemoForecasting({
         </div>
 
         <p className="forecast-table-note">
-          Tabel ini hanya menampilkan data proyeksi untuk periode 7 hari
-          ke depan. Data aktual merupakan pembanding dari penjualan pada
-          tanggal dan menu yang sama. Estimasi kerugian food waste
-          menggunakan asumsi 10% dari omzet proyeksi.
+          Data aktual bersumber dari API penjualan. Data proyeksi
+          bersumber dari API forecasting. Kebutuhan bahan baku
+          dihitung berdasarkan resep dan jumlah proyeksi, sedangkan
+          pengurangan stok dan perhitungan pembelian dilakukan melalui
+          fitur Smart Belanja.
         </p>
+      </section>
+
+      {/* Ringkasan permintaan harian berada di bagian paling bawah */}
+      <section className="forecast-panel">
+        <div className="forecast-panel-heading">
+          <div>
+            <h2>Ringkasan Permintaan Harian</h2>
+            <p>
+              Perbandingan jumlah porsi hasil proyeksi setiap hari
+              berdasarkan filter yang diterapkan.
+            </p>
+          </div>
+        </div>
+
+        <div className="forecast-table-scroll">
+          <table className="forecast-daily-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th className="text-right">Proyeksi Porsi</th>
+                <th className="text-right">Estimasi Omzet</th>
+                <th>Tren Permintaan</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {filteredSummary.forecastDailyWithTrend.map((day) => (
+                <tr key={day.date}>
+                  <td>{formatDate(day.date, true)}</td>
+
+                  <td className="text-right forecast-quantity">
+                    {numberFormat(day.quantity)}
+                  </td>
+
+                  <td className="text-right">
+                    {formatCurrency(day.revenue)}
+                  </td>
+
+                  <td>
+                    <span className="forecast-operational-action">
+                      {day.trend === 'naik' ? (
+                        <>
+                          <TrendingUp size={14} />
+                          Naik
+                        </>
+                      ) : day.trend === 'turun' ? (
+                        <>
+                          <TrendingDown size={14} />
+                          Turun
+                        </>
+                      ) : day.trend === 'stabil' ? (
+                        'Stabil'
+                      ) : (
+                        'Awal periode'
+                      )}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {filteredSummary.forecastDailyWithTrend.length === 0 && (
+            <p className="forecast-table-empty">
+              Data permintaan harian belum tersedia untuk filter ini.
+            </p>
+          )}
+        </div>
       </section>
     </div>
   );

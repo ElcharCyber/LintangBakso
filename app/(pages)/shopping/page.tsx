@@ -10,10 +10,12 @@ import ShoppingList from '@/components/shopping/ShoppingList';
 import type {
   ShoppingListData,
   ForecastingData,
+  InventoryItem,
 } from '@/lib/types';
 
 import { getShoppingListWithMeta } from '@/lib/services/shopping.service';
 import { getForecasting } from '@/lib/services/forecasting.service';
+import { getInventory } from '@/lib/services/inventory.service';
 
 import { shoppingPreviewList } from '@/lib/mocks/shopping-preview';
 
@@ -31,16 +33,21 @@ export default function ShoppingPage() {
   const [forecastingData, setForecastingData] =
     useState<ForecastingData | null>(null);
 
+  const [inventoryData, setInventoryData] =
+    useState<InventoryItem[]>([]);
+
   const [meta, setMeta] =
     useState<ApiResponseMeta | undefined>();
 
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [forecastError, setForecastError] = useState('');
+  const [inventoryError, setInventoryError] = useState('');
 
   const loadShoppingList = useCallback(async () => {
     setErrorMessage('');
     setForecastError('');
+    setInventoryError('');
 
     if (isPreviewMode) {
       setShoppingData(shoppingPreviewList);
@@ -52,15 +59,14 @@ export default function ShoppingPage() {
         ? Promise.resolve(null)
         : getShoppingListWithMeta();
 
-      const forecastRequest = getForecasting(7);
-
-      const [shoppingResult, forecastResult] =
+      const [shoppingResult, forecastResult, inventoryResult] =
         await Promise.allSettled([
           shoppingRequest,
-          forecastRequest,
+          getForecasting(7),
+          getInventory(),
         ]);
 
-      // Data Smart Belanja
+      // Daftar belanja
       if (
         shoppingResult.status === 'fulfilled' &&
         shoppingResult.value !== null
@@ -75,16 +81,27 @@ export default function ShoppingPage() {
         );
       }
 
-      // Data Forecasting 7 Hari
+      // Forecasting 7 hari
       if (forecastResult.status === 'fulfilled') {
         setForecastingData(forecastResult.value);
       } else {
         setForecastingData(null);
-
         setForecastError(
           forecastResult.reason instanceof Error
             ? forecastResult.reason.message
             : 'Gagal mengambil data forecasting.',
+        );
+      }
+
+      // Inventory bahan dan stok
+      if (inventoryResult.status === 'fulfilled') {
+        setInventoryData(inventoryResult.value);
+      } else {
+        setInventoryData([]);
+        setInventoryError(
+          inventoryResult.reason instanceof Error
+            ? inventoryResult.reason.message
+            : 'Gagal mengambil data inventaris.',
         );
       }
     } catch (error) {
@@ -186,16 +203,24 @@ export default function ShoppingPage() {
               {forecastError && (
                 <div className="shopping-warning" role="status">
                   <p className="shopping-warning-title">
-                    Data proyeksi belum tersedia.
-                  </p>
-
+                    Data proyeksi belum tersedia.</p>
                   <p>{forecastError}</p>
+                </div>
+              )}
+
+              {inventoryError && (
+                <div className="shopping-warning" role="status">
+                  <p className="shopping-warning-title">
+                    Data inventaris belum tersedia.
+                  </p>
+                  <p>{inventoryError}</p>
                 </div>
               )}
 
               <ShoppingList
                 data={shoppingData}
                 forecastingData={forecastingData}
+                inventoryData={inventoryData}
                 previewMode={isPreviewMode}
                 onSuccess={() => void loadShoppingList()}
               />

@@ -1,7 +1,6 @@
-
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   FileUp,
@@ -21,6 +20,45 @@ type SalesUploadProps = {
 };
 
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
+
+const KNOWN_HEADER_KEYWORDS = [
+  'menu',
+  'item',
+  'produk',
+  'product',
+  'qty',
+  'quantity',
+  'jumlah',
+  'revenue',
+  'pendapatan',
+  'total',
+  'subtotal',
+  'tanggal',
+  'date',
+  'waktu',
+  'time',
+  'transaksi',
+  'transaction',
+  'pembayaran',
+  'payment',
+];
+
+function isHeaderRow(row: string[]): boolean {
+  if (row.length === 0) return false;
+
+  // Jika kolom pertama mirip timestamp atau angka murni, kemungkinan besar ini baris data (tanpa header)
+  const firstCell = row[0]?.trim() ?? '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(firstCell) || /^\d+(\.\d+)?$/.test(firstCell)) {
+    return false;
+  }
+
+  const normalizedCells = row.map((cell) => cell.trim().toLowerCase());
+  const keywordMatches = normalizedCells.filter((cell) =>
+    KNOWN_HEADER_KEYWORDS.some((keyword) => cell.includes(keyword)),
+  ).length;
+
+  return keywordMatches >= 2;
+}
 
 function detectDelimiter(text: string): ',' | ';' {
   const firstLine =
@@ -114,6 +152,34 @@ export default function SalesUpload({
   const [csvRows, setCsvRows] = useState<string[][]>([]);
   const [csvDelimiter, setCsvDelimiter] =
     useState<',' | ';'>(',');
+
+  const hasHeaderRow = useMemo(() => {
+    if (csvRows.length === 0) return true;
+    return isHeaderRow(csvRows[0]);
+  }, [csvRows]);
+
+  const previewHeaders = useMemo(() => {
+    if (csvRows.length === 0) return [];
+    const maxCols = Math.max(...csvRows.map((r) => r.length));
+
+    if (hasHeaderRow) {
+      return Array.from({ length: maxCols }, (_, i) =>
+        csvRows[0][i]?.trim() ? csvRows[0][i].trim() : `Kolom ${i + 1}`,
+      );
+    }
+
+    return Array.from({ length: maxCols }, (_, i) => `Kolom ${i + 1}`);
+  }, [csvRows, hasHeaderRow]);
+
+  const bodyRowsWithOriginalIndex = useMemo(() => {
+    const startIndex = hasHeaderRow ? 1 : 0;
+    return csvRows
+      .slice(startIndex)
+      .map((row, offset) => ({
+        row,
+        originalIndex: startIndex + offset,
+      }));
+  }, [csvRows, hasHeaderRow]);
 
   async function validateFile(selectedFile: File): Promise<boolean> {
     setError('');
@@ -383,13 +449,14 @@ export default function SalesUpload({
       )}
 
       {/* PREVIEW DAN KOREKSI CSV */}
-      {csvRows.length > 1 && (
+      {bodyRowsWithOriginalIndex.length > 0 && (
         <div className="sales-csv-preview">
           <div className="sales-csv-preview-heading">
             <h4>Preview & Koreksi CSV</h4>
             <p>
-              Edit nilai pada baris yang ada. Baris tidak dapat
-              ditambahkan atau dihapus.
+              {hasHeaderRow
+                ? 'Edit nilai pada baris yang ada. Baris tidak dapat ditambahkan atau dihapus.'
+                : 'File terdeteksi tanpa header (dibaca berdasarkan urutan kolom). Edit nilai pada baris yang ada.'}
             </p>
           </div>
 
@@ -397,43 +464,46 @@ export default function SalesUpload({
             <table className="sales-csv-preview-table">
               <thead>
                 <tr>
-                  {csvRows[0].map((header, columnIndex) => (
+                  {previewHeaders.map((header, columnIndex) => (
                     <th key={`${header}-${columnIndex}`}>
-                      {header || `Kolom ${columnIndex + 1}`}
+                      {header}
                     </th>
                   ))}
                 </tr>
               </thead>
 
               <tbody>
-                {csvRows.slice(1).map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {row.map((cell, columnIndex) => (
-                      <td key={columnIndex}>
-                        <input
-                          aria-label={`Baris ${rowIndex + 1}, kolom ${columnIndex + 1}`}
-                          value={cell}
-                          onChange={(event) => {
-                            const value = event.target.value;
+                {bodyRowsWithOriginalIndex.map(
+                  ({ row, originalIndex }, displayRowIndex) => (
+                    <tr key={originalIndex}>
+                      {previewHeaders.map((_, columnIndex) => (
+                        <td key={columnIndex}>
+                          <input
+                            aria-label={`Baris ${displayRowIndex + 1}, kolom ${columnIndex + 1}`}
+                            value={row[columnIndex] ?? ''}
+                            onChange={(event) => {
+                              const value = event.target.value;
 
-                            setCsvRows((previous) =>
-                              previous.map((currentRow, currentIndex) =>
-                                currentIndex === rowIndex + 1
-                                  ? currentRow.map(
-                                      (currentCell, currentColumn) =>
-                                        currentColumn === columnIndex
-                                          ? value
-                                          : currentCell,
-                                    )
-                                  : currentRow,
-                              ),
-                            );
-                          }}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                              setCsvRows((previous) =>
+                                previous.map((currentRow, currentIndex) => {
+                                  if (currentIndex !== originalIndex) {
+                                    return currentRow;
+                                  }
+                                  const nextRow = [...currentRow];
+                                  while (nextRow.length <= columnIndex) {
+                                    nextRow.push('');
+                                  }
+                                  nextRow[columnIndex] = value;
+                                  return nextRow;
+                                }),
+                              );
+                            }}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ),
+                )}
               </tbody>
             </table>
           </div>
