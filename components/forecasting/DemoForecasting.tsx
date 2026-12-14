@@ -26,6 +26,7 @@ import type {
   ForecastingData,
   MenuForecast,
 } from '@/lib/types';
+import { getMenuCategory as resolveSharedMenuCategory } from '@/lib/menu-categories';
 import { formatCurrency } from '@/lib/utils';
 
 interface ActualForecastRecord {
@@ -210,7 +211,10 @@ function normalizeMenuName(value: string) {
 }
 
 function getMenuCategory(menuName: string): ForecastCategory {
-  return MENU_CATEGORY_MAP[normalizeMenuName(menuName)] ?? 'uncategorized';
+  return (
+    MENU_CATEGORY_MAP[normalizeMenuName(menuName)] ??
+    resolveSharedMenuCategory(menuName)
+  );
 }
 
 export default function DemoForecasting({
