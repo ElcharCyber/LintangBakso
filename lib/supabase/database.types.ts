@@ -42,7 +42,7 @@ export type Database = {
       upload_batches: {
         Row: {
           id: string;
-          uploaded_by: string;
+          uploaded_by: string | null;
           file_name: string;
           file_hash: string;
           format: 'csv' | 'xlsx';
@@ -54,7 +54,7 @@ export type Database = {
         };
         Insert: {
           id?: string;
-          uploaded_by: string;
+          uploaded_by: string | null;
           file_name: string;
           file_hash: string;
           format: 'csv' | 'xlsx';
@@ -66,7 +66,7 @@ export type Database = {
         };
         Update: {
           id?: string;
-          uploaded_by?: string;
+          uploaded_by?: string | null;
           file_name?: string;
           file_hash?: string;
           format?: 'csv' | 'xlsx';
@@ -264,7 +264,7 @@ export type Database = {
         Row: {
           id: string;
           ingredient_id: string;
-          input_by: string;
+          input_by: string | null;
           stock_date: string;
           physical_stock: number;
           notes: string | null;
@@ -273,7 +273,7 @@ export type Database = {
         Insert: {
           id?: string;
           ingredient_id: string;
-          input_by: string;
+          input_by: string | null;
           stock_date: string;
           physical_stock?: number;
           notes?: string | null;
@@ -282,7 +282,7 @@ export type Database = {
         Update: {
           id?: string;
           ingredient_id?: string;
-          input_by?: string;
+          input_by?: string | null;
           stock_date?: string;
           physical_stock?: number;
           notes?: string | null;
