@@ -211,7 +211,7 @@ export default function OwnerDashboard() {
     const requestId = ++forecastRequestId.current;
 
     try {
-      const result = await getForecastingWithMeta(30);
+      const result = await getForecastingWithMeta(7);
 
       if (requestId !== forecastRequestId.current) return;
 
@@ -245,7 +245,7 @@ export default function OwnerDashboard() {
     const requestId = ++trendsRequestId.current;
 
     try {
-      const result = await getMarketTrends(true);
+      const result = await getMarketTrends(true, true);
 
       if (requestId !== trendsRequestId.current) return;
 

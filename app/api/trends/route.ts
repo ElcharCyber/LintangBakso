@@ -192,7 +192,9 @@ export async function GET(request: NextRequest) {
   }
 
   const rawRefresh = request.nextUrl.searchParams.get('refresh');
-  const force = request.nextUrl.searchParams.get('force') === 'true';
+  const force =
+    request.nextUrl.searchParams.get('force') === 'true' ||
+    request.nextUrl.searchParams.get('force_refresh') === 'true';
   const validation = validateTrendsQuery({
     refresh: rawRefresh ?? undefined,
   });

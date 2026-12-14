@@ -10,8 +10,20 @@ const TRENDS_ENDPOINT = '/api/trends';
  */
 export async function getMarketTrends(
   refresh?: boolean,
+  forceRefresh?: boolean,
 ): Promise<ApiRequestResult<MarketTrendsData>> {
-  const url = refresh === true ? `${TRENDS_ENDPOINT}?refresh=true` : TRENDS_ENDPOINT;
+  const params = new URLSearchParams();
+
+  if (refresh === true) {
+    params.set('refresh', 'true');
+  }
+
+  if (forceRefresh === true) {
+    params.set('force_refresh', 'true');
+  }
+
+  const query = params.toString();
+  const url = query ? `${TRENDS_ENDPOINT}?${query}` : TRENDS_ENDPOINT;
 
   return apiRequestWithMeta<MarketTrendsData>(url, {
     method: 'GET',

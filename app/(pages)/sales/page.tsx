@@ -2,6 +2,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -25,6 +26,7 @@ import DashboardFilters, {
 } from '@/components/dashboard/DashboardFilters';
 
 import { getSales } from '@/lib/services/sales.service';
+import { getMarketTrends } from '@/lib/services/trends.service';
 import type {
   SalesData,
   SalesUploadResult,
@@ -90,6 +92,7 @@ function getDateRange(
 }
 
 export default function SalesPage() {
+  const router = useRouter();
   const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [salesData, setSalesData] = useState<SalesData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,6 +107,10 @@ export default function SalesPage() {
   const [customEndDate, setCustomEndDate] = useState('');
   const [uploadSuccess, setUploadSuccess] =
     useState<SalesUploadResult | null>(null);
+  const [syncStage, setSyncStage] = useState<
+    'idle' | 'nightly' | 'summary' | 'done' | 'warning'
+  >('idle');
+  const [syncMessage, setSyncMessage] = useState('');
 
   const loadSales = useCallback(async (params = {}) => {
     setLoading(true);
@@ -268,7 +275,37 @@ export default function SalesPage() {
   
   async function handleUploadSuccess(result: SalesUploadResult) {
     setUploadSuccess(result);
+    const warnings: string[] = [];
 
+    // 1. Tunggu perhitungan ulang proyeksi 7 hari (POST /api/ai/run-nightly -> Railway /run-nightly)
+    setSyncStage('nightly');
+    setSyncMessage('Menghitung ulang proyeksi 7 hari & daftar belanja...');
+    try {
+      const nightlyRes = await fetch('/api/ai/run-nightly', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      if (!nightlyRes.ok) {
+        const errBody = await nightlyRes.json().catch(() => null);
+        warnings.push(
+          errBody?.message ?? 'Perhitungan ulang proyeksi 7 hari mengalami kendala.',
+        );
+      }
+    } catch {
+      warnings.push('Tidak dapat menghubungi endpoint proyeksi otomatis.');
+    }
+
+    // 2. Setelah run-nightly selesai, refresh Ringkasan AI dengan force_refresh=true
+    setSyncStage('summary');
+    setSyncMessage('Memperbarui Ringkasan AI dan Radar Tren...');
+    try {
+      await getMarketTrends(true, true);
+    } catch {
+      warnings.push('Pembaruan otomatis Ringkasan AI belum selesai.');
+    }
+
+    // 3. Reload state halaman penjualan & segarkan cache route Next.js untuk Dashboard
     await loadSales(
       getDateRange(
         selectedPeriod,
@@ -276,6 +313,15 @@ export default function SalesPage() {
         customEndDate,
       ),
     );
+    router.refresh();
+
+    if (warnings.length > 0) {
+      setSyncStage('warning');
+      setSyncMessage(warnings.join(' '));
+    } else {
+      setSyncStage('done');
+      setSyncMessage('Proyeksi 7 hari & Ringkasan AI berhasil diperbarui otomatis.');
+    }
   }
 
   return (
@@ -320,6 +366,7 @@ export default function SalesPage() {
                 <p>
                   {uploadSuccess.fileName} ·{' '}
                   {uploadSuccess.processedRows} baris diproses.
+                  {syncStage !== 'idle' && syncMessage ? ` ${syncMessage}` : ''}
                 </p>
               </div>
 

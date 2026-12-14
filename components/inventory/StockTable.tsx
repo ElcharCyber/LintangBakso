@@ -53,10 +53,30 @@ export default function StockTable({
                     (category) =>
                       category.value === ingredient.category,
                   )?.label ?? ingredient.category;
-                const purchaseQuantity = Math.max(
+                const demandRequirement = Math.max(
                   0,
-                  ingredient.minimumStock - ingredient.currentStock,
+                  Number(ingredient.demandRequirement) || 0,
                 );
+                const currentStock = Math.max(
+                  0,
+                  Number(ingredient.currentStock) || 0,
+                );
+                const minimumStock = Math.max(
+                  0,
+                  Number(ingredient.minimumStock) || 0,
+                );
+                const conversionFactor = Math.max(
+                  1,
+                  Number(ingredient.conversionFactor) || 1,
+                );
+                // Bandingkan total kebutuhan (demand resep + stok minimum) dalam satuan dasar
+                // terhadap stok saat ini, lalu konversi ke satuan beli menggunakan conversionFactor.
+                const totalNeededBase = demandRequirement + minimumStock;
+                const netNeededBase = Math.max(0, totalNeededBase - currentStock);
+                const purchaseQuantity =
+                  netNeededBase > 0
+                    ? Math.ceil(netNeededBase / conversionFactor)
+                    : 0;
                 const operationalStatus =
                   ingredient.operationalStatus ??
                   (ingredient.status === 'menipis'
@@ -95,10 +115,18 @@ export default function StockTable({
                       </span>
                     </td>
                     <td className="text-right">
-                      {(ingredient.demandRequirement ?? 0).toLocaleString(
-                        'id-ID',
-                      )}{' '}
+                      {demandRequirement.toLocaleString('id-ID')}{' '}
                       {ingredient.unitStock}
+                      {conversionFactor > 1 && demandRequirement > 0 && (
+                        <div className="inventory-sub-unit">
+                          ≈{' '}
+                          {(demandRequirement / conversionFactor).toLocaleString(
+                            'id-ID',
+                            { maximumFractionDigits: 2 },
+                          )}{' '}
+                          {ingredient.unitPurchase}
+                        </div>
+                      )}
                     </td>
                     <td className="text-right">
                       {purchaseQuantity.toLocaleString('id-ID')}{' '}

@@ -35,7 +35,7 @@ export async function generateShoppingListForDate({
     supabase
       .from('ingredients')
       .select(
-        'id, name, conversion_factor, purchase_unit, estimated_price',
+        'id, name, min_stock_gram, conversion_factor, purchase_unit, estimated_price',
       ),
     supabase
       .from('recipe_items')
@@ -155,8 +155,10 @@ export async function generateShoppingListForDate({
     }
 
     const grossRequirement = Number(rawGross.toFixed(2));
+    const minStock = Math.max(0, Number(ingredient.min_stock_gram) || 0);
+    // Pastikan stok akhir setelah memenuhi kebutuhan demand tetap berada minimal di stok minimum.
     const netRequirement = Number(
-      Math.max(0, grossRequirement - remainingStock).toFixed(2),
+      Math.max(0, grossRequirement + minStock - remainingStock).toFixed(2),
     );
 
     const conversionFactor = Math.max(
