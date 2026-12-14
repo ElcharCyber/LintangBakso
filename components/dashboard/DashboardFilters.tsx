@@ -3,8 +3,13 @@
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Filter, Search } from 'lucide-react';
+import {
+  DICTIONARY_MENU_CATEGORIES,
+  getMenuCategoryLabel,
+} from '@/lib/menu-categories';
+import type { MenuCategory } from '@/lib/types';
 
-export type DashboardPeriod = '7days' | '30days' | 'custom';
+export type DashboardPeriod = 'all' | '7days' | '30days' | 'custom';
 
 export type SalesChannelFilter = '' | 'dine_in' | 'take_away';
 
@@ -18,6 +23,9 @@ interface DashboardFiltersProps {
   customEndDate: string;
   onCustomStartDateChange: (value: string) => void;
   onCustomEndDateChange: (value: string) => void;
+  selectedCategory?: MenuCategory | '';
+  onCategoryChange?: (value: MenuCategory | '') => void;
+  categoryOptions?: MenuCategory[];
   selectedChannel?: SalesChannelFilter;
   onChannelChange?: (value: SalesChannelFilter) => void;
   selectedPayment?: string;
@@ -26,6 +34,7 @@ interface DashboardFiltersProps {
 }
 
 const periods: { label: string; value: DashboardPeriod }[] = [
+  { label: 'Semua Periode', value: 'all' },
   { label: '7 Hari Terakhir', value: '7days' },
   { label: '1 Bulan Terakhir', value: '30days' },
   { label: 'Rentang Tanggal', value: 'custom' },
@@ -41,6 +50,9 @@ function DashboardFiltersForm({
   customEndDate,
   onCustomStartDateChange,
   onCustomEndDateChange,
+  selectedCategory = '',
+  onCategoryChange,
+  categoryOptions = DICTIONARY_MENU_CATEGORIES,
   selectedChannel = '',
   onChannelChange,
   selectedPayment = '',
@@ -51,6 +63,9 @@ function DashboardFiltersForm({
   const [draftPeriod, setDraftPeriod] = useState(selectedPeriod);
   const [draftStartDate, setDraftStartDate] = useState(customStartDate);
   const [draftEndDate, setDraftEndDate] = useState(customEndDate);
+  const [draftCategory, setDraftCategory] = useState<MenuCategory | ''>(
+    selectedCategory,
+  );
   const [draftChannel, setDraftChannel] =
     useState<SalesChannelFilter>(selectedChannel);
   const [draftPayment, setDraftPayment] = useState(selectedPayment);
@@ -64,6 +79,7 @@ function DashboardFiltersForm({
     onPeriodChange(draftPeriod);
     onCustomStartDateChange(draftStartDate);
     onCustomEndDateChange(draftEndDate);
+    onCategoryChange?.(draftCategory);
     onChannelChange?.(draftChannel);
     onPaymentChange?.(draftPayment);
   };
@@ -75,7 +91,11 @@ function DashboardFiltersForm({
 
   return (
     <section className="dashboard-filters" aria-label="Filter data">
-      <div className="dashboard-filters-grid">
+      <div
+        className={`dashboard-filters-grid ${
+          onCategoryChange ? 'dashboard-filters-grid--with-category' : ''
+        }`}
+      >
         <div className="dashboard-filter-search-wrap">
           <Search
             size={15}
@@ -112,6 +132,25 @@ function DashboardFiltersForm({
             </option>
           ))}
         </select>
+
+        {onCategoryChange && (
+          <select
+            id="dashboard-category"
+            aria-label="Kategori Menu"
+            value={draftCategory}
+            onChange={(event) =>
+              setDraftCategory(event.target.value as MenuCategory | '')
+            }
+            className="dashboard-filter-control"
+          >
+            <option value="">Semua Kategori</option>
+            {categoryOptions.map((category) => (
+              <option key={category} value={category}>
+                {getMenuCategoryLabel(category)}
+              </option>
+            ))}
+          </select>
+        )}
 
         <select
           id="dashboard-channel"
@@ -201,6 +240,7 @@ export default function DashboardFilters(props: DashboardFiltersProps) {
     props.selectedPeriod,
     props.customStartDate,
     props.customEndDate,
+    props.selectedCategory ?? '',
     props.selectedChannel ?? '',
     props.selectedPayment ?? '',
   ].join('|');

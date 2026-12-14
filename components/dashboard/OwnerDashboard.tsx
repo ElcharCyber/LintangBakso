@@ -28,11 +28,17 @@ import MenuPreparationTable from '@/components/dashboard/MenuPreparationTable';
 import { getSalesWithMeta } from '@/lib/services/sales.service';
 import { getForecastingWithMeta } from '@/lib/services/forecasting.service';
 import { getMarketTrends } from '@/lib/services/trends.service';
+import {
+  DICTIONARY_MENU_CATEGORIES,
+  getMenuCategory,
+  MENU_CATEGORY_OPTIONS,
+} from '@/lib/menu-categories';
 
 import type {
   SalesData,
   ForecastingData,
   MarketTrendsData,
+  MenuCategory,
 } from '@/lib/types';
 
 function getJakartaDate(date: Date): string {
@@ -124,6 +130,9 @@ export default function OwnerDashboard() {
     useState<DashboardPeriod>('30days');
 
   const [menuSearch, setMenuSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<MenuCategory | ''>(
+    '',
+  );
   const [selectedChannel, setSelectedChannel] =
     useState<SalesChannelFilter>('');
   const [selectedPayment, setSelectedPayment] = useState('');
@@ -469,6 +478,12 @@ export default function OwnerDashboard() {
       if (keyword && !sale.menuName.toLowerCase().includes(keyword)) {
         return false;
       }
+      if (
+        selectedCategory &&
+        getMenuCategory(sale.menuName) !== selectedCategory
+      ) {
+        return false;
+      }
       if (!matchesSalesChannel(sale.salesChannel, selectedChannel)) {
         return false;
       }
@@ -480,7 +495,46 @@ export default function OwnerDashboard() {
       }
       return true;
     });
-  }, [salesData, menuSearch, selectedChannel, selectedPayment]);
+  }, [salesData, menuSearch, selectedCategory, selectedChannel, selectedPayment]);
+
+  const availableCategories = useMemo(() => {
+    const present = new Set<MenuCategory>();
+    for (const sale of salesData?.sales ?? []) {
+      present.add(getMenuCategory(sale.menuName));
+    }
+    for (const day of forecastData?.forecasts ?? []) {
+      for (const item of day.items) {
+        present.add(getMenuCategory(item.menuName));
+      }
+    }
+    const ordered = MENU_CATEGORY_OPTIONS.filter((cat) => present.has(cat));
+    return ordered.length > 0 ? ordered : DICTIONARY_MENU_CATEGORIES;
+  }, [salesData, forecastData]);
+
+  const filteredForecastData = useMemo<ForecastingData | null>(() => {
+    if (!forecastData) return null;
+    const keyword = menuSearch.trim().toLowerCase();
+    if (!selectedCategory && !keyword) return forecastData;
+
+    return {
+      ...forecastData,
+      forecasts: forecastData.forecasts.map((day) => ({
+        ...day,
+        items: day.items.filter((item) => {
+          if (keyword && !item.menuName.toLowerCase().includes(keyword)) {
+            return false;
+          }
+          if (
+            selectedCategory &&
+            getMenuCategory(item.menuName) !== selectedCategory
+          ) {
+            return false;
+          }
+          return true;
+        }),
+      })),
+    };
+  }, [forecastData, selectedCategory, menuSearch]);
 
   const paymentMethods = useMemo(() => {
     return Array.from(
@@ -592,6 +646,7 @@ export default function OwnerDashboard() {
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        userRole="owner"
       />
 
       <main className="owner-dashboard-main">
@@ -631,6 +686,9 @@ export default function OwnerDashboard() {
             customEndDate={customEndDate}
             onCustomStartDateChange={handleCustomStartDateChange}
             onCustomEndDateChange={handleCustomEndDateChange}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
+            categoryOptions={availableCategories}
             selectedChannel={selectedChannel}
             onChannelChange={setSelectedChannel}
             selectedPayment={selectedPayment}
@@ -750,7 +808,7 @@ export default function OwnerDashboard() {
             <SmartShoppingSection />
 
             <MenuPreparationTable
-              data={forecastData}
+              data={filteredForecastData}
               loading={forecastLoading}
               error={forecastError}
             />
@@ -759,7 +817,7 @@ export default function OwnerDashboard() {
           {/* Row 4: Proyeksi 1 Bulan Terakhir + Ringkasan AI */}
           <div className="owner-dashboard-grid owner-dashboard-grid--two">
             <MenuForecastSection
-              data={forecastData}
+              data={filteredForecastData}
               isFallback={forecastFallback}
               loading={forecastLoading}
               error={forecastError}

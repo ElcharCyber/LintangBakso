@@ -83,6 +83,71 @@ export async function getShoppingItemDetail(
   );
 }
 
+export interface ShoppingHistoryItem {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  purchaseQuantity: number;
+  purchaseUnit: string;
+  isPurchased: boolean;
+}
+
+export interface ShoppingHistoryEntry {
+  id: string;
+  purchaseDate: string;
+  status: string;
+  createdAt: string;
+  totalItems: number;
+  purchasedItems: number;
+  items: ShoppingHistoryItem[];
+}
+
+/**
+ * Mengambil riwayat daftar belanja harian yang sudah selesai.
+ * GET /api/shopping/history
+ */
+export async function getShoppingHistory(): Promise<ShoppingHistoryEntry[]> {
+  return apiRequest<ShoppingHistoryEntry[]>(`${SHOPPING_ENDPOINT}/history`, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+}
+
+/**
+ * Menghapus permanen satu riwayat daftar belanja harian.
+ * DELETE /api/shopping/history/[listId]
+ */
+export async function deleteShoppingHistoryList(
+  listId: string,
+): Promise<{ id: string; purchaseDate: string }> {
+  if (!listId.trim()) {
+    throw new Error('ID riwayat belanja wajib diisi.');
+  }
+
+  return apiRequest<{ id: string; purchaseDate: string }>(
+    `${SHOPPING_ENDPOINT}/history/${encodeURIComponent(listId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
+/**
+ * Menyelesaikan daftar belanja aktif & memindahkannya ke Riwayat Belanja.
+ * POST /api/shopping/complete
+ */
+export async function completeShoppingList(
+  date?: string,
+): Promise<{ id: string; purchaseDate: string; status: string }> {
+  return apiRequest<{ id: string; purchaseDate: string; status: string }>(
+    `${SHOPPING_ENDPOINT}/complete`,
+    {
+      method: 'POST',
+      body: JSON.stringify(date ? { date } : {}),
+    },
+  );
+}
+
 /**
  * Memperbarui status pembelian.
  * PATCH /api/shopping/[id]

@@ -1,4 +1,8 @@
 
+import {
+  getMenuCategoryLabel,
+  MENU_CATEGORY_OPTIONS,
+} from './menu-categories';
 import type {
   UserRole,
   MenuCategory,
@@ -27,16 +31,10 @@ export const USER_ROLES: {
 export const MENU_CATEGORIES: {
   value: MenuCategory;
   label: string;
-}[] = [
-  { value: 'bakso', label: 'Bakso' },
-  { value: 'bundle_package', label: 'Bundle Package' },
-  { value: 'gorengan', label: 'Gorengan' },
-  { value: 'ice_cream_aice', label: 'Ice Cream Aice' },
-  { value: 'mie', label: 'Mie' },
-  { value: 'minuman', label: 'Minuman' },
-  { value: 'tambahan', label: 'Tambahan' },
-  { value: 'uncategorized', label: 'Uncategorized' },
-];
+}[] = MENU_CATEGORY_OPTIONS.map((value) => ({
+  value,
+  label: getMenuCategoryLabel(value),
+}));
 
 /* =========================================================
    INGREDIENT CATEGORIES

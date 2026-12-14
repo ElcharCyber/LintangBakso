@@ -9,27 +9,33 @@ import {
 } from 'recharts';
 
 import type { SalesData, MenuCategory } from '@/lib/types';
-import { getMenuCategory } from '@/lib/menu-categories';
+import {
+  getMenuCategory,
+  getMenuCategoryLabel,
+  MENU_CATEGORY_OPTIONS,
+} from '@/lib/menu-categories';
 
 interface CategorySalesChartProps {
   data: SalesData | null;
   loading: boolean;
 }
 
-const categories: {
-  key: MenuCategory;
-  name: string;
-  color: string;
-}[] = [
-  { key: 'bakso', name: 'Bakso', color: '#0A6C44' },
-  { key: 'minuman', name: 'Minuman', color: '#0D9488' },
-  { key: 'mie', name: 'Mie', color: '#4F46E5' },
-  { key: 'gorengan', name: 'Gorengan', color: '#EA580C' },
-  { key: 'bundle_package', name: 'Bundle Package', color: '#10B981' },
-  { key: 'ice_cream_aice', name: 'Ice Cream Aice', color: '#F59E0B' },
-  { key: 'tambahan', name: 'Tambahan', color: '#475569' },
-  { key: 'uncategorized', name: 'Uncategorized', color: '#94A3B8' },
-];
+const CATEGORY_COLORS: Record<MenuCategory, string> = {
+  bakso: '#0A6C44',
+  minuman: '#0D9488',
+  mie: '#4F46E5',
+  gorengan: '#EA580C',
+  bundle_package: '#10B981',
+  ice_cream_aice: '#F59E0B',
+  tambahan: '#475569',
+  uncategorized: '#94A3B8',
+};
+
+const categories = MENU_CATEGORY_OPTIONS.map((key) => ({
+  key,
+  name: getMenuCategoryLabel(key),
+  color: CATEGORY_COLORS[key],
+}));
 
 export default function CategorySalesChart({
   data,

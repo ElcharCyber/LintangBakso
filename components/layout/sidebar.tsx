@@ -38,12 +38,67 @@ const navigation: Array<{
   { label: 'Smart Belanja', href: '/shopping', icon: ShoppingBag, roles: ['owner', 'kitchen_staff'] },
 ];
 
+const SIDEBAR_ROLE_STORAGE_KEY = 'bl_sidebar_role';
+let cachedSidebarRole: UserRole | null = null;
+
+function isOwnerOnlyPath(pathname: string): boolean {
+  return (
+    pathname === '/sales' ||
+    pathname.startsWith('/sales/') ||
+    pathname === '/forecasting' ||
+    pathname.startsWith('/forecasting/') ||
+    pathname === '/trends' ||
+    pathname.startsWith('/trends/') ||
+    pathname === '/profile/staff' ||
+    pathname.startsWith('/profile/staff/')
+  );
+}
+
+function readStoredSidebarRole(): UserRole | null {
+  if (cachedSidebarRole) return cachedSidebarRole;
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const raw = window.sessionStorage.getItem(SIDEBAR_ROLE_STORAGE_KEY);
+    if (raw === 'owner' || raw === 'kitchen_staff') {
+      cachedSidebarRole = raw;
+      return raw;
+    }
+  } catch {
+    // Abaikan jika sessionStorage dibatasi oleh browser
+  }
+
+  return null;
+}
+
+function writeStoredSidebarRole(nextRole: UserRole | null) {
+  cachedSidebarRole = nextRole;
+  if (typeof window === 'undefined') return;
+
+  try {
+    if (nextRole) {
+      window.sessionStorage.setItem(SIDEBAR_ROLE_STORAGE_KEY, nextRole);
+    } else {
+      window.sessionStorage.removeItem(SIDEBAR_ROLE_STORAGE_KEY);
+    }
+  } catch {
+    // Abaikan jika sessionStorage dibatasi oleh browser
+  }
+}
+
 export default function Sidebar({ isOpen, onClose, userRole }: SidebarProps) {
   const pathname = usePathname();
-  const [role, setRole] = useState<UserRole | null>(userRole ?? null);
+  const [role, setRole] = useState<UserRole | null>(() => {
+    if (userRole) {
+      writeStoredSidebarRole(userRole);
+      return userRole;
+    }
+    return readStoredSidebarRole() ?? (isOwnerOnlyPath(pathname) ? 'owner' : null);
+  });
 
   useEffect(() => {
     if (userRole) {
+      writeStoredSidebarRole(userRole);
       setRole(userRole);
     }
   }, [userRole]);
@@ -59,9 +114,11 @@ export default function Sidebar({ isOpen, onClose, userRole }: SidebarProps) {
       try {
         const user = await getCurrentSessionUser();
         if (active && currentRequestId === requestId) {
+          writeStoredSidebarRole(user.role);
           setRole(user.role);
         }
       } catch (error) {
+        // Pertahankan role terakhir yang valid bila sinyal/jaringan sedang bermasalah
         if (active && currentRequestId === requestId) {
           console.error('[Sidebar] Failed to load current user role:', error);
         }
@@ -77,9 +134,14 @@ export default function Sidebar({ isOpen, onClose, userRole }: SidebarProps) {
         return;
       }
 
-      if (!session) {
+      if (event === 'SIGNED_OUT') {
         requestId += 1;
+        writeStoredSidebarRole(null);
         setRole(null);
+        return;
+      }
+
+      if (!session) {
         return;
       }
 
@@ -92,10 +154,15 @@ export default function Sidebar({ isOpen, onClose, userRole }: SidebarProps) {
     };
   }, []);
 
+  const effectiveRole: UserRole | null =
+    role ?? (isOwnerOnlyPath(pathname) ? 'owner' : null);
+
   const visibleNavigation =
-    role === 'owner'
-      ? navigation
-      : navigation.filter((item) => item.roles.includes('kitchen_staff'));
+    effectiveRole === 'kitchen_staff'
+      ? navigation.filter((item) => item.roles.includes('kitchen_staff'))
+      : effectiveRole === 'owner'
+        ? navigation
+        : [];
 
   const isActive = (href: string) =>
     href === '/dashboard'

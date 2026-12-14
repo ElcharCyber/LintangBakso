@@ -439,6 +439,19 @@ export async function GET(request: NextRequest) {
 
     const latestActualDate = actualResult.date;
 
+    // Jika seluruh data penjualan (daily_sales) kosong/telah dihapus,
+    // halaman Proyeksi Demand harus ikut kosong (tidak menampilkan forecast lama atau data demo).
+    if (!latestActualDate) {
+      return respond(
+        createEmptyForecast(days),
+        'Belum ada data penjualan untuk menampilkan proyeksi permintaan.',
+        200,
+        {
+          isFallback: false,
+        },
+      );
+    }
+
     let { data: latestRun, error: runError } = await supabase
       .from('forecast_runs')
       .select('id, generated_at, model_used, horizon_days')

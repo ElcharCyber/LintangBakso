@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { User, Mail, Phone, Shield, Users, ArrowRight } from 'lucide-react';
+import { User, Mail, Shield, Users, ArrowRight } from 'lucide-react';
 import type { User as UserType } from '@/lib/types';
 import Image from 'next/image';
 
@@ -71,16 +71,6 @@ export default function ProfileCard({ user }: ProfileCardProps) {
           <div>
             <span>Email</span>
             <strong>{user.email}</strong>
-          </div>
-        </div>
-
-        <div className="profile-information-item">
-          <div className="profile-info-icon">
-            <Phone size={16} />
-          </div>
-          <div>
-            <span>Nomor Telepon</span>
-            <strong>{user.phone || 'Belum ditambahkan'}</strong>
           </div>
         </div>
 

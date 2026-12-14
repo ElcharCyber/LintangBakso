@@ -24,9 +24,16 @@ import {
 import type {
   DailyForecast,
   ForecastingData,
+  MenuCategory,
   MenuForecast,
 } from '@/lib/types';
-import { getMenuCategory as resolveSharedMenuCategory } from '@/lib/menu-categories';
+import {
+  DICTIONARY_MENU_CATEGORIES,
+  getMenuCategory,
+  MENU_CATEGORY_LABELS,
+  MENU_CATEGORY_OPTIONS,
+  normalizeMenuName,
+} from '@/lib/menu-categories';
 import { formatCurrency } from '@/lib/utils';
 
 interface ActualForecastRecord {
@@ -73,98 +80,12 @@ interface MenuSummary {
 
 type DetailMetricFilter = 'all' | 'portion' | 'revenue';
 
-type ForecastCategory =
-  | 'bakso'
-  | 'bundle_package'
-  | 'gorengan'
-  | 'ice_cream_aice'
-  | 'mie'
-  | 'minuman'
-  | 'tambahan'
-  | 'uncategorized';
+type ForecastCategory = MenuCategory;
 
 type CategoryFilter = 'all' | ForecastCategory;
 
-const CATEGORY_OPTIONS: ForecastCategory[] = [
-  'bakso',
-  'bundle_package',
-  'gorengan',
-  'ice_cream_aice',
-  'mie',
-  'minuman',
-  'tambahan',
-  'uncategorized',
-];
-
-const MENU_CATEGORY_MAP: Record<string, ForecastCategory> = {
-  'bakso goreng': 'bakso',
-  'bakso isi keju': 'bakso',
-  'bakso jagung': 'bakso',
-  'bakso jamur': 'bakso',
-  'bakso jumbo merekah': 'bakso',
-  'bakso kecil': 'bakso',
-  'bakso kotak': 'bakso',
-  'bakso mercon besar': 'bakso',
-  'bakso telur asin': 'bakso',
-  'bakso urat jumbo': 'bakso',
-  'bakso urat kecil': 'bakso',
-  'halus special': 'bakso',
-  tetelan: 'bakso',
-
-  'goreng isi ayam': 'gorengan',
-  'goreng kembang': 'gorengan',
-  'goreng panjang': 'gorengan',
-  somay: 'gorengan',
-  tahu: 'gorengan',
-  'tahu putih': 'gorengan',
-  'pangsit mie': 'gorengan',
-
-  'choco malt': 'ice_cream_aice',
-  'chocolate crispy': 'ice_cream_aice',
-  'coffee crispy': 'ice_cream_aice',
-  'miki double choco': 'ice_cream_aice',
-  'miki miki stik': 'ice_cream_aice',
-  'nanas stik': 'ice_cream_aice',
-  'semangka stik': 'ice_cream_aice',
-  'strawbery crispy': 'ice_cream_aice',
-  'sundae coklat': 'ice_cream_aice',
-  'sweet corn': 'ice_cream_aice',
-  'taro crispy': 'ice_cream_aice',
-
-  'mie ayam': 'mie',
-  'mie barbeque': 'mie',
-  'mie gebres': 'mie',
-  'mie kuning/putih': 'mie',
-  'mie spicy barbeque': 'mie',
-
-  'air mineral': 'minuman',
-  'air putih': 'minuman',
-  'es jeruk': 'minuman',
-  'es teh tawar': 'minuman',
-  'es teh/lemontea refill': 'minuman',
-  'es teler large': 'minuman',
-  'es teler regular': 'minuman',
-  'jeruk hangat': 'minuman',
-  'teh botol': 'minuman',
-  'teh hangat': 'minuman',
-  'teh hangat tawar': 'minuman',
-
-  'isi telor ayam': 'tambahan',
-  'isi telor puyuh': 'tambahan',
-  kemasan: 'tambahan',
-  lontong: 'tambahan',
-};
-
-const CATEGORY_LABELS: Record<ForecastCategory, string> = {
-  bakso: 'Bakso',
-  bundle_package: 'Bundle Package',
-  gorengan: 'Gorengan',
-  ice_cream_aice: 'Ice Cream Aice',
-  mie: 'Mie',
-  minuman: 'Minuman',
-  tambahan: 'Tambahan',
-  uncategorized: 'Uncategorized',
-};
+const CATEGORY_OPTIONS = MENU_CATEGORY_OPTIONS;
+const CATEGORY_LABELS = MENU_CATEGORY_LABELS;
 
 function numberFormat(value: number) {
   return new Intl.NumberFormat('id-ID').format(Math.round(value));
@@ -204,17 +125,6 @@ function getPeriodLabel(forecasts: DailyForecast[]) {
   const lastYear = new Date(`${lastDate}T00:00:00`).getFullYear();
 
   return `${formatDate(firstDate)} – ${formatDate(lastDate)} ${lastYear}`;
-}
-
-function normalizeMenuName(value: string) {
-  return value.trim().toLowerCase();
-}
-
-function getMenuCategory(menuName: string): ForecastCategory {
-  return (
-    MENU_CATEGORY_MAP[normalizeMenuName(menuName)] ??
-    resolveSharedMenuCategory(menuName)
-  );
 }
 
 export default function DemoForecasting({
@@ -267,6 +177,16 @@ export default function DemoForecasting({
   }, [data.forecasts]);
 
   // Filter nama menu dan kategori.
+  const availableCategoryOptions = useMemo(() => {
+    const presentCategories = new Set(
+      summary.tableData.map((row) => getMenuCategory(row.menuName)),
+    );
+    const filtered = CATEGORY_OPTIONS.filter((category) =>
+      presentCategories.has(category),
+    );
+    return filtered.length > 0 ? filtered : DICTIONARY_MENU_CATEGORIES;
+  }, [summary.tableData]);
+
   const filteredTableData = useMemo(() => {
     const normalizedSearch = normalizeMenuName(menuSearch);
 
@@ -623,7 +543,7 @@ export default function DemoForecasting({
           >
             <option value="all">Semua Kategori</option>
 
-            {CATEGORY_OPTIONS.map((category) => (
+            {availableCategoryOptions.map((category) => (
               <option key={category} value={category}>
                 {CATEGORY_LABELS[category]}
               </option>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   CalendarDays,
@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ClipboardList,
   ShoppingBasket,
+  Trash2,
   Utensils,
 } from 'lucide-react';
 
@@ -24,7 +25,11 @@ import {
 } from '@/lib/utils';
 
 import {
+  completeShoppingList,
+  deleteShoppingHistoryList,
+  getShoppingHistory,
   updateShoppingItemStatus,
+  type ShoppingHistoryEntry,
 } from '@/lib/services/shopping.service';
 
 type ShoppingTab = 'tomorrow' | 'history';
@@ -72,6 +77,60 @@ export default function ShoppingList({
   const [showPrepRef, setShowPrepRef] = useState(false);
   const [showInventoryRef, setShowInventoryRef] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [historyEntries, setHistoryEntries] = useState<ShoppingHistoryEntry[]>(
+    [],
+  );
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [confirmDeleteHistory, setConfirmDeleteHistory] =
+    useState<ShoppingHistoryEntry | null>(null);
+  const [deletingHistory, setDeletingHistory] = useState(false);
+  const [deleteHistoryError, setDeleteHistoryError] = useState('');
+
+  const loadHistory = useCallback(async () => {
+    if (previewMode) return;
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const result = await getShoppingHistory();
+      setHistoryEntries(result);
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengambil riwayat belanja.',
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [previewMode]);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
+  const handleConfirmDeleteHistory = async () => {
+    if (!confirmDeleteHistory || deletingHistory) return;
+
+    setDeletingHistory(true);
+    setDeleteHistoryError('');
+    try {
+      await deleteShoppingHistoryList(confirmDeleteHistory.id);
+      setHistoryEntries((prev) =>
+        prev.filter((entry) => entry.id !== confirmDeleteHistory.id),
+      );
+      setConfirmDeleteHistory(null);
+      onSuccess?.();
+    } catch (error) {
+      setDeleteHistoryError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menghapus riwayat belanja.',
+      );
+    } finally {
+      setDeletingHistory(false);
+    }
+  };
 
   // =========================================================
   // FORECASTING: RENCANA PERSIAPAN MENU 7 HARI
@@ -186,6 +245,7 @@ export default function ShoppingList({
         ),
       }));
 
+      await loadHistory();
       onSuccess?.();
     } catch (error) {
       setErrorMessage(
@@ -201,28 +261,19 @@ export default function ShoppingList({
   };
 
   const handleMarkAllPurchased = async () => {
-    const remainingItems = items.filter(
-      (item) => !item.isPurchased,
-    );
-
-    if (remainingItems.length === 0 || isMarkingAll) {
+    if (items.length === 0 || isMarkingAll) {
       return;
     }
 
     setErrorMessage('');
     setIsMarkingAll(true);
 
-    setLoadingItems(
-      remainingItems.map((item) => item.id),
-    );
+    setLoadingItems(items.map((item) => item.id));
 
     if (previewMode) {
       setItemsState((current) => ({
         ...current,
-        items: current.items.map((item) => ({
-          ...item,
-          isPurchased: true,
-        })),
+        items: [],
       }));
 
       setLoadingItems([]);
@@ -232,25 +283,20 @@ export default function ShoppingList({
     }
 
     try {
-      for (const item of remainingItems) {
-        await updateShoppingItemStatus(item.id, true);
+      await completeShoppingList(data.date);
 
-        setItemsState((current) => ({
-          ...current,
-          items: current.items.map((currentItem) =>
-            currentItem.id === item.id
-              ? { ...currentItem, isPurchased: true }
-              : currentItem,
-          ),
-        }));
-      }
+      setItemsState((current) => ({
+        ...current,
+        items: [],
+      }));
 
+      await loadHistory();
       onSuccess?.();
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : 'Sebagian status pembelian gagal diperbarui. Silakan periksa kembali daftar belanja.',
+          : 'Gagal menyelesaikan daftar belanja. Silakan coba kembali.',
       );
     } finally {
       setLoadingItems([]);
@@ -421,7 +467,7 @@ export default function ShoppingList({
                 type="button"
                 className="shopping-complete-button"
                 onClick={() => void handleMarkAllPurchased()}
-                disabled={remainingCount === 0 || isMarkingAll}
+                disabled={items.length === 0 || isMarkingAll}
               >
                 <CheckCircle2 size={16} />
                 {isMarkingAll ? 'Menyimpan...' : 'Tandai Semua Selesai'}
@@ -431,18 +477,81 @@ export default function ShoppingList({
         </div>
 
         {activeTab === 'history' ? (
-          <div className="shopping-history-empty">
-            <div className="shopping-history-icon">
-              <ClipboardList size={28} />
+          historyLoading ? (
+            <div className="shopping-history-empty">
+              <div className="shopping-history-icon">
+                <ClipboardList size={28} />
+              </div>
+              <h3>Memuat Riwayat Belanja...</h3>
+              <p>Mengambil daftar belanja harian yang sudah selesai.</p>
             </div>
+          ) : historyError ? (
+            <div className="shopping-history-empty">
+              <div className="shopping-history-icon">
+                <ClipboardList size={28} />
+              </div>
+              <h3>Gagal Memuat Riwayat</h3>
+              <p>{historyError}</p>
+            </div>
+          ) : historyEntries.length === 0 ? (
+            <div className="shopping-history-empty">
+              <div className="shopping-history-icon">
+                <ClipboardList size={28} />
+              </div>
 
-            <h3>Riwayat Belanja Belum Tersedia</h3>
+              <h3>Belum Ada Riwayat Belanja</h3>
 
-            <p>
-              Data riwayat pembelian akan ditampilkan setelah
-              backend menyediakan endpoint riwayat belanja.
-            </p>
-          </div>
+              <p>
+                Daftar belanja yang seluruh itemnya telah ditandai selesai akan
+                otomatis masuk ke sini.
+              </p>
+            </div>
+          ) : (
+            <div className="shopping-history-list">
+              {historyEntries.map((entry) => (
+                <article key={entry.id} className="shopping-history-entry">
+                  <div className="shopping-history-entry-header">
+                    <div>
+                      <h3 className="shopping-history-entry-date">
+                        <CalendarDays size={16} />
+                        <span>{formatDate(entry.purchaseDate)}</span>
+                      </h3>
+                      <p className="shopping-history-entry-meta">
+                        {entry.purchasedItems} dari {entry.totalItems} bahan
+                        selesai dibeli
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="danger-icon-button"
+                      onClick={() => {
+                        setDeleteHistoryError('');
+                        setConfirmDeleteHistory(entry);
+                      }}
+                    >
+                      <Trash2 size={15} />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+
+                  {entry.items.length > 0 && (
+                    <ul className="shopping-history-items">
+                      {entry.items.map((item) => (
+                        <li key={item.id} className="shopping-history-chip">
+                          <strong>{item.ingredientName}</strong>
+                          <span>
+                            {formatNumber(item.purchaseQuantity)}{' '}
+                            {item.purchaseUnit}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              ))}
+            </div>
+          )
         ) : filteredShoppingItems.length === 0 ? (
           <div className="shopping-history-empty">
             <div className="shopping-history-icon">
@@ -710,6 +819,55 @@ export default function ShoppingList({
           )}
         </section>
       </div>
+
+      {confirmDeleteHistory && (
+        <div
+          className="profile-dialog-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-shopping-history-title"
+          onClick={() => {
+            if (!deletingHistory) setConfirmDeleteHistory(null);
+          }}
+        >
+          <div
+            className="profile-dialog"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id="delete-shopping-history-title">
+              Konfirmasi Hapus Riwayat Belanja
+            </h3>
+            <p>
+              Apakah Anda yakin ingin menghapus riwayat belanja tanggal{' '}
+              <strong>{formatDate(confirmDeleteHistory.purchaseDate)}</strong>?
+              Data riwayat belanja hari ini akan dihapus secara permanen dan
+              tidak dapat dikembalikan.
+            </p>
+            {deleteHistoryError && (
+              <p className="inventory-message error">{deleteHistoryError}</p>
+            )}
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="forecast-secondary-button"
+                disabled={deletingHistory}
+                onClick={() => setConfirmDeleteHistory(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="danger-solid-button"
+                disabled={deletingHistory}
+                onClick={() => void handleConfirmDeleteHistory()}
+              >
+                <Trash2 size={15} />
+                {deletingHistory ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

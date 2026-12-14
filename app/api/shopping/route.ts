@@ -71,6 +71,7 @@ export async function GET(request: NextRequest) {
         .from('purchase_lists')
         .select('*')
         .eq('purchase_date', date)
+        .neq('status', 'completed')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -86,10 +87,11 @@ export async function GET(request: NextRequest) {
 
       targetList = exactList;
     } else {
-      // Prioritaskan daftar belanja hari ini/mendatang ("Belanja Besok"), fallback ke terbaru.
+      // Prioritaskan daftar belanja aktif (belum diselesaikan) hari ini/mendatang, fallback ke aktif terbaru.
       const { data: upcomingList, error: upcomingError } = await auth.supabase
         .from('purchase_lists')
         .select('*')
+        .neq('status', 'completed')
         .gte('purchase_date', todayJakarta)
         .order('purchase_date', { ascending: true })
         .order('created_at', { ascending: false })
@@ -114,6 +116,7 @@ export async function GET(request: NextRequest) {
         const { data: latestList, error: latestError } = await auth.supabase
           .from('purchase_lists')
           .select('*')
+          .neq('status', 'completed')
           .order('purchase_date', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(1)

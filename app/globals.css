@@ -1043,6 +1043,10 @@
   align-items: center;
 }
 
+.dashboard-filters-grid--with-category {
+  grid-template-columns: minmax(175px, 1.2fr) repeat(4, minmax(130px, 1fr)) auto;
+}
+
 .dashboard-filter-search-wrap {
   position: relative;
   display: flex;
@@ -5974,4 +5978,71 @@
   color: var(--bl-muted);
   margin-top: 2px;
   font-weight: 500;
+}
+
+/* Smart Belanja: Riwayat Belanja Harian */
+.shopping-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shopping-history-entry {
+  border: 1px solid var(--bl-border);
+  border-radius: var(--bl-radius-card);
+  background: var(--bl-surface-soft);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shopping-history-entry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.shopping-history-entry-date {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--bl-text);
+}
+
+.shopping-history-entry-meta {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--bl-muted);
+}
+
+.shopping-history-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shopping-history-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--bl-radius-pill);
+  background: var(--bl-surface);
+  border: 1px solid var(--bl-border);
+  font-size: 12px;
+  color: var(--bl-text);
+}
+
+.shopping-history-chip span {
+  color: var(--bl-primary-dark);
+  font-weight: 600;
 }

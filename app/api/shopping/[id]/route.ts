@@ -360,16 +360,11 @@ export async function PATCH(
     }
 
     const listItems = siblingItems ?? [];
-    const allBought =
-      listItems.length > 0 &&
-      listItems.every((item) => Boolean(item.is_bought));
     const anyBought = listItems.some((item) => Boolean(item.is_bought));
 
-    const parentStatus = allBought
-      ? 'completed'
-      : anyBought
-        ? 'in_progress'
-        : 'draft';
+    // Jangan otomatis mengubah status menjadi 'completed' saat centang satu per satu;
+    // 'completed' hanya ditetapkan saat pengguna klik tombol "Tandai Semua Selesai".
+    const parentStatus = anyBought ? 'in_progress' : 'draft';
 
     const { error: updateListError } = await auth.supabase
       .from('purchase_lists')

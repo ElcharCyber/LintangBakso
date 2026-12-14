@@ -23,6 +23,7 @@ interface DailySalesChartProps {
 
 function getPeriodTitle(period: DashboardPeriod): string {
   const titles: Record<DashboardPeriod, string> = {
+    all: 'Penjualan Semua Periode',
     '7days': 'Penjualan 7 Hari Terakhir',
     '30days': 'Penjualan 1 Bulan Terakhir',
     custom: 'Penjualan Rentang Tanggal',

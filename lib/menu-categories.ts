@@ -1,16 +1,87 @@
 import type { MenuCategory } from '@/lib/types';
-import categoryMappings from '../public/demo/menu_categories.json';
 
-const CATEGORY_BY_MENU = new Map<string, MenuCategory>(
-  categoryMappings.map((item) => [
-    normalizeMenuName(item.menuName),
-    item.category as MenuCategory,
-  ]),
-);
+export const MENU_CATEGORY_OPTIONS: MenuCategory[] = [
+  'bakso',
+  'bundle_package',
+  'gorengan',
+  'ice_cream_aice',
+  'mie',
+  'minuman',
+  'tambahan',
+  'uncategorized',
+];
+
+export const MENU_CATEGORY_LABELS: Record<MenuCategory, string> = {
+  bakso: 'Bakso',
+  bundle_package: 'Bundle Package',
+  gorengan: 'Gorengan',
+  ice_cream_aice: 'Ice Cream Aice',
+  mie: 'Mie',
+  minuman: 'Minuman',
+  tambahan: 'Tambahan',
+  uncategorized: 'Uncategorized',
+};
+
+export function getMenuCategoryLabel(category: MenuCategory): string {
+  return MENU_CATEGORY_LABELS[category] ?? 'Uncategorized';
+}
 
 export function normalizeMenuName(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
+
+const EXACT_MENU_CATEGORY_MAP: Record<string, MenuCategory> = {
+  'adonan bakso': 'bakso',
+  'bakso kecil': 'bakso',
+  'bakso isi keju': 'bakso',
+  'bakso jamur': 'bakso',
+  'bakso urat jumbo': 'bakso',
+  'bakso mercon besar': 'bakso',
+  'bakso urat kecil': 'bakso',
+  'bakso jumbo merekah': 'bakso',
+  'bakso kotak': 'bakso',
+  'bakso jagung': 'bakso',
+  'bakso telur asin': 'bakso',
+  'halus special': 'bakso',
+  'isi telor puyuh': 'bakso',
+  'isi telor ayam': 'bakso',
+
+  'bakso goreng': 'gorengan',
+  'goreng isi ayam': 'gorengan',
+  'goreng panjang': 'gorengan',
+  'goreng kembang': 'gorengan',
+
+  'mie kuning/putih': 'mie',
+  'mie ayam': 'mie',
+  'pangsit mie': 'mie',
+  'mie gebres': 'mie',
+  'mie barbeque': 'mie',
+  'mie spicy barbeque': 'mie',
+
+  'es teh/lemontea refill': 'minuman',
+  'es teh tawar': 'minuman',
+  'teh hangat': 'minuman',
+  'teh hangat tawar': 'minuman',
+  'teh botol': 'minuman',
+  'es jeruk': 'minuman',
+  'jeruk hangat': 'minuman',
+  'es teler regular': 'minuman',
+  'es teler large': 'minuman',
+  'air mineral': 'minuman',
+  'air putih': 'minuman',
+
+  tahu: 'tambahan',
+  'tahu putih': 'tambahan',
+  somay: 'tambahan',
+  lontong: 'tambahan',
+  tetelan: 'tambahan',
+  kemasan: 'tambahan',
+};
+
+export const DICTIONARY_MENU_CATEGORIES: MenuCategory[] =
+  MENU_CATEGORY_OPTIONS.filter((category) =>
+    Object.values(EXACT_MENU_CATEGORY_MAP).includes(category),
+  );
 
 const UNCATEGORIZED_EXACT_OR_KEYWORDS = ['custom amount', 'custom item'];
 
@@ -140,8 +211,8 @@ export function getMenuCategory(menuName: string): MenuCategory {
   const normalized = normalizeMenuName(menuName);
   if (!normalized) return 'uncategorized';
 
-  // Lapis 1: Kamus nama persis dari master menu_categories.json
-  const exact = CATEGORY_BY_MENU.get(normalized);
+  // Lapis 1: Kamus nama persis di lib/menu-categories.ts
+  const exact = EXACT_MENU_CATEGORY_MAP[normalized];
   if (exact) return exact;
 
   // Item non-menu (seperti Custom Amount) tetap Uncategorized
