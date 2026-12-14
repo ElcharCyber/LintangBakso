@@ -69,7 +69,9 @@ export async function GET(request: NextRequest) {
       ingredientsQuery,
       auth.supabase
         .from('daily_inventory_inputs')
-        .select('ingredient_id, physical_stock, stock_date, created_at')
+        .select(
+          'ingredient_id, physical_stock, stock_date, created_at, input_by, profiles:profiles!daily_inventory_inputs_input_by_fkey(full_name)',
+        )
         .order('stock_date', { ascending: false })
         .order('created_at', { ascending: false }),
     ]);
@@ -94,7 +96,15 @@ export async function GET(request: NextRequest) {
 
     const latestStockByIngredient = new Map<
       string,
-      { physical_stock: number; created_at: string }
+      {
+        physical_stock: number;
+        created_at: string;
+        input_by: string | null;
+        profiles:
+          | { full_name: string }
+          | { full_name: string }[]
+          | null;
+      }
     >();
 
     for (const input of inputsResult.data ?? []) {
@@ -102,6 +112,8 @@ export async function GET(request: NextRequest) {
         latestStockByIngredient.set(input.ingredient_id, {
           physical_stock: Number(input.physical_stock),
           created_at: input.created_at,
+          input_by: input.input_by,
+          profiles: input.profiles,
         });
       }
     }
@@ -128,6 +140,11 @@ export async function GET(request: NextRequest) {
               : null,
           status: computedStatus,
           lastUpdated: latest ? latest.created_at : null,
+          inputBy: latest
+            ? (Array.isArray(latest.profiles)
+                ? latest.profiles[0]?.full_name
+                : latest.profiles?.full_name) ?? 'Pengguna Terhapus'
+            : undefined,
         };
       })
       .filter((item) => (status ? item.status === status : true));

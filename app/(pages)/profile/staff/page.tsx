@@ -1,9 +1,12 @@
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 import { requireOwner } from '@/lib/services/authorization.service';
 import StaffManagementPageLayout from '@/components/profile/StaffManagementPageLayout';
 
 async function StaffManagementContent() {
+  await connection();
+
   let user;
 
   try {

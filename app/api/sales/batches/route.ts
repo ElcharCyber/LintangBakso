@@ -3,12 +3,16 @@ import type { SalesUploadResult } from '@/lib/types';
 
 type UploadBatchRow = {
   id: string;
-  uploaded_by: string;
+  uploaded_by: string | null;
   file_name: string;
   format: 'csv' | 'xlsx';
   total_rows: number;
   error_rows: number;
   uploaded_at: string;
+  profiles:
+    | { full_name: string }
+    | { full_name: string }[]
+    | null;
 };
 
 export async function GET() {
@@ -22,7 +26,7 @@ export async function GET() {
     const { data, error } = await auth.supabase
       .from('upload_batches')
       .select(
-        'id, uploaded_by, file_name, format, total_rows, error_rows, uploaded_at',
+        'id, uploaded_by, file_name, format, total_rows, error_rows, uploaded_at, profiles:profiles!upload_batches_uploaded_by_fkey(full_name)',
       )
       .order('uploaded_at', { ascending: false });
 
@@ -36,16 +40,23 @@ export async function GET() {
     }
 
     const history = ((data ?? []) as unknown as UploadBatchRow[]).map(
-      (row): SalesUploadResult => ({
-        batchId: row.id,
-        fileName: row.file_name,
-        format: row.format,
-        totalRows: row.total_rows,
-        errorRows: row.error_rows,
-        processedRows: row.total_rows - row.error_rows,
-        uploadedAt: row.uploaded_at,
-        uploadedBy: row.uploaded_by,
-      }),
+      (row): SalesUploadResult => {
+        const profile = Array.isArray(row.profiles)
+          ? row.profiles[0]
+          : row.profiles;
+
+        return {
+          batchId: row.id,
+          fileName: row.file_name,
+          format: row.format,
+          totalRows: row.total_rows,
+          errorRows: row.error_rows,
+          processedRows: row.total_rows - row.error_rows,
+          uploadedAt: row.uploaded_at,
+          uploadedBy:
+            profile?.full_name ?? 'Pengguna Terhapus',
+        };
+      },
     );
 
     return apiSuccess(

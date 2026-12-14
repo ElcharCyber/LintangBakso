@@ -30,6 +30,10 @@ export default function ProfileForm({ user }: ProfileFormProps) {
   const [activeDialog, setActiveDialog] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+  const [deleteEmail, setDeleteEmail] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const allSettings = [
     {
@@ -92,6 +96,44 @@ export default function ProfileForm({ user }: ProfileFormProps) {
       );
     } finally {
       setIsLoggingOut(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setIsDeletingAccount(true);
+    setDeleteError('');
+
+    try {
+      const response = await fetch('/api/auth/delete-account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: deleteEmail.trim(),
+          password: deletePassword,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.error?.message ||
+            result?.message ||
+            'Gagal menghapus akun.',
+        );
+      }
+
+      setActiveDialog(null);
+      router.replace('/login');
+      router.refresh();
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menghapus akun.',
+      );
+    } finally {
+      setIsDeletingAccount(false);
     }
   };
 
@@ -195,6 +237,7 @@ export default function ProfileForm({ user }: ProfileFormProps) {
                     }
 
                     setLogoutError('');
+                    setDeleteError('');
                     setActiveDialog(item.action);
                   }}
                 >
@@ -219,9 +262,10 @@ export default function ProfileForm({ user }: ProfileFormProps) {
         <div
           className="profile-dialog-overlay"
           onClick={() => {
-            if (!isLoggingOut) {
+            if (!isLoggingOut && !isDeletingAccount) {
               setActiveDialog(null);
               setLogoutError('');
+              setDeleteError('');
             }
           }}
         >
@@ -254,6 +298,8 @@ export default function ProfileForm({ user }: ProfileFormProps) {
                 type="email"
                 placeholder="Email akun"
                 className="profile-dialog-input"
+                value={deleteEmail}
+                onChange={(event) => setDeleteEmail(event.target.value)}
               />
             )}
 
@@ -262,14 +308,17 @@ export default function ProfileForm({ user }: ProfileFormProps) {
                 type="password"
                 placeholder="Password"
                 className="profile-dialog-input"
+                value={
+                  activeDialog === 'delete'
+                    ? deletePassword
+                    : undefined
+                }
+                onChange={
+                  activeDialog === 'delete'
+                    ? (event) => setDeletePassword(event.target.value)
+                    : undefined
+                }
               />
-            )}
-
-            {activeDialog === 'delete' && (
-              <p className="profile-dialog-warning">
-                Perhatian: fitur penghapusan akun belum terhubung ke backend.
-                Tidak ada akun yang akan dihapus melalui formulir ini.
-              </p>
             )}
 
             {activeDialog === 'logout' && logoutError && (
@@ -278,20 +327,19 @@ export default function ProfileForm({ user }: ProfileFormProps) {
               </p>
             )}
 
-            {activeDialog === 'delete' && (
-              <p className="profile-dialog-note">
-                Fitur penghapusan akun belum tersedia.
-              </p>
+            {activeDialog === 'delete' && deleteError && (
+              <p className="profile-dialog-warning">{deleteError}</p>
             )}
 
             <div className="profile-dialog-actions">
               <button
                 type="button"
                 className="profile-button-secondary"
-                disabled={isLoggingOut}
+                disabled={isLoggingOut || isDeletingAccount}
                 onClick={() => {
                   setActiveDialog(null);
                   setLogoutError('');
+                  setDeleteError('');
                 }}
               >
                 Batal
@@ -300,10 +348,15 @@ export default function ProfileForm({ user }: ProfileFormProps) {
               <button
                 type="button"
                 className="profile-button-primary"
-                disabled={isLoggingOut}
+                disabled={isLoggingOut || isDeletingAccount}
                 onClick={() => {
                   if (activeDialog === 'logout') {
                     void handleLogout();
+                    return;
+                  }
+
+                  if (activeDialog === 'delete') {
+                    void handleDeleteAccount();
                     return;
                   }
 
@@ -314,7 +367,11 @@ export default function ProfileForm({ user }: ProfileFormProps) {
                   ? isLoggingOut
                     ? 'Sedang Keluar...'
                     : 'Keluar'
-                  : 'Tutup'}
+                  : activeDialog === 'delete'
+                    ? isDeletingAccount
+                      ? 'Menghapus...'
+                      : 'Hapus Akun'
+                    : 'Tutup'}
               </button>
             </div>
           </div>

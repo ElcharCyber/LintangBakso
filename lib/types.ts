@@ -208,6 +208,7 @@ export interface InventoryItem {
   costPerUnitPurchase: number | null;
   status: StockStatusLevel;
   lastUpdated: string | null;
+  inputBy?: string;
   demandRequirement?: number;
   operationalStatus?: 'aman' | 'dipersiapkan' | 'darurat';
 }

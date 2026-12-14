@@ -55,26 +55,35 @@ export async function DELETE(
       );
     }
 
+    const { error: deleteAuthError } =
+      await admin.auth.admin.deleteUser(staffId);
+
+    if (deleteAuthError) {
+      console.error(
+        '[DELETE /api/staff/[staffId]] Auth delete error:',
+        deleteAuthError,
+      );
+      return apiError(
+        'INTERNAL_ERROR',
+        `Gagal menghapus akun staff: ${deleteAuthError.message}`,
+        500,
+      );
+    }
+
     const { error: deleteProfileError } = await admin
       .from('profiles')
       .delete()
       .eq('id', staffId);
 
     if (deleteProfileError) {
+      console.error(
+        '[DELETE /api/staff/[staffId]] Profile delete error:',
+        deleteProfileError,
+      );
       return apiError(
         'INTERNAL_ERROR',
         `Gagal menghapus profil staff: ${deleteProfileError.message}`,
         500,
-      );
-    }
-
-    const { error: deleteAuthError } =
-      await admin.auth.admin.deleteUser(staffId);
-
-    if (deleteAuthError) {
-      console.warn(
-        '[DELETE /api/staff/[staffId]] Auth delete warning:',
-        deleteAuthError,
       );
     }
 

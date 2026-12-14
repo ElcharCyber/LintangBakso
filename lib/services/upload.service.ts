@@ -1463,6 +1463,7 @@ const salesInsertPayload: Database['public']['Tables']['daily_sales']['Insert'][
 
   return {
     ...createdBatch,
+    uploadedBy: createdBatch.uploaded_by ?? 'Pengguna Terhapus',
     processed_rows: validRows.length,
     errors: rowErrors,
   } as unknown as SalesUploadResult;
