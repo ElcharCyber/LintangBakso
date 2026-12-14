@@ -6,6 +6,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -116,7 +117,6 @@ export default function SalesAnalytics({
         return {
           date,
           label: new Intl.DateTimeFormat('id-ID', {
-            weekday: 'short',
             day: '2-digit',
             month: 'short',
             timeZone: 'Asia/Jakarta',
@@ -126,6 +126,25 @@ export default function SalesAnalytics({
       })
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [data]);
+
+  const topMenus = useMemo(() => menuPerformance.slice(0, 10), [menuPerformance]);
+  const maxMenuRevenue = useMemo(
+    () => topMenus.reduce((max, item) => (item.revenue > max ? item.revenue : max), 0),
+    [topMenus],
+  );
+  const maxDailyRevenue = useMemo(
+    () => dailySales.reduce((max, item) => (item.revenue > max ? item.revenue : max), 0),
+    [dailySales],
+  );
+
+  const getGradientFill = (value: number, max: number, prefix: string) => {
+    if (max <= 0) return `url(#${prefix}Mid)`;
+    if (value === max) return `url(#${prefix}Peak)`;
+    const ratio = value / max;
+    if (ratio >= 0.75) return `url(#${prefix}High)`;
+    if (ratio >= 0.45) return `url(#${prefix}Mid)`;
+    return `url(#${prefix}Low)`;
+  };
 
   const hasMenuData = menuPerformance.length > 0;
   const hasDailyData = dailySales.length > 0;
@@ -153,43 +172,80 @@ export default function SalesAnalytics({
           {hasMenuData ? (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={menuPerformance.slice(0, 15)}
-                margin={{ top: 12, right: 12, left: 0, bottom: 8 }}
+                data={topMenus}
+                margin={{ top: 12, right: 12, left: 0, bottom: 16 }}
               >
+                <defs>
+                  <linearGradient id="menuBarLow" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#6EE7B7" />
+                    <stop offset="100%" stopColor="#34D399" />
+                  </linearGradient>
+                  <linearGradient id="menuBarMid" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10B981" />
+                    <stop offset="100%" stopColor="#0D8A5E" />
+                  </linearGradient>
+                  <linearGradient id="menuBarHigh" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#0F8A5B" />
+                    <stop offset="100%" stopColor="#064E32" />
+                  </linearGradient>
+                  <linearGradient id="menuBarPeak" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#F06449" />
+                    <stop offset="100%" stopColor="#C9382B" />
+                  </linearGradient>
+                </defs>
+
                 <CartesianGrid
                   strokeDasharray="3 3"
                   vertical={false}
-                  stroke="#E5E7EB"
+                  stroke="#E2E8F0"
                 />
 
                 <XAxis
                   dataKey="menuName"
                   interval={0}
-                  height={60}
-                  tick={{ fontSize: 11 }}
+                  angle={-18}
+                  textAnchor="end"
+                  height={62}
+                  tickFormatter={(v: string) =>
+                    v.length > 16 ? `${v.slice(0, 15)}…` : v
+                  }
+                  tick={{ fontSize: 11, fill: '#64748B' }}
                   tickLine={false}
                   axisLine={false}
                 />
 
                 <YAxis
                   tickFormatter={formatAxisCurrency}
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
                   tickLine={false}
                   axisLine={false}
                   width={55}
                 />
 
                 <Tooltip
-                  formatter={(value) => formatCurrency(Number(value))}
+                  cursor={{ fill: 'rgba(10, 108, 68, 0.05)' }}
+                  formatter={(value) => [formatCurrency(Number(value)), 'Omzet']}
+                  contentStyle={{
+                    fontSize: 12.5,
+                    borderRadius: 8,
+                    border: '1px solid #E2E8F0',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                  }}
                 />
 
                 <Bar
                   dataKey="revenue"
                   name="Omzet"
-                  fill="#0A6C44"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={38}
-                />
+                  radius={[7, 7, 0, 0]}
+                  maxBarSize={42}
+                >
+                  {topMenus.map((entry) => (
+                    <Cell
+                      key={entry.menuName}
+                      fill={getGradientFill(entry.revenue, maxMenuRevenue, 'menuBar')}
+                    />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -227,41 +283,74 @@ export default function SalesAnalytics({
                   data={dailySales}
                   margin={{ top: 12, right: 12, left: 0, bottom: 8 }}
                 >
+                  <defs>
+                    <linearGradient id="dailyBarLow" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#6EE7B7" />
+                      <stop offset="100%" stopColor="#34D399" />
+                    </linearGradient>
+                    <linearGradient id="dailyBarMid" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10B981" />
+                      <stop offset="100%" stopColor="#0D8A5E" />
+                    </linearGradient>
+                    <linearGradient id="dailyBarHigh" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#0F8A5B" />
+                      <stop offset="100%" stopColor="#064E32" />
+                    </linearGradient>
+                    <linearGradient id="dailyBarPeak" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#F06449" />
+                      <stop offset="100%" stopColor="#C9382B" />
+                    </linearGradient>
+                  </defs>
+
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#E5E7EB"
+                    stroke="#E2E8F0"
                   />
 
                   <XAxis
                     dataKey="label"
-                    interval={0}
-                    height={48}
+                    interval="preserveStartEnd"
+                    minTickGap={16}
+                    height={36}
                     tickLine={false}
                     axisLine={false}
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
                   />
 
                   <YAxis
                     tickFormatter={formatAxisCurrency}
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
                     tickLine={false}
                     axisLine={false}
                     width={55}
                   />
 
                   <Tooltip
-                    formatter={(value) => formatCurrency(Number(value))}
+                    cursor={{ fill: 'rgba(10, 108, 68, 0.05)' }}
+                    formatter={(value) => [formatCurrency(Number(value)), 'Omzet']}
                     labelFormatter={(label) => `Tanggal: ${label}`}
+                    contentStyle={{
+                      fontSize: 12.5,
+                      borderRadius: 8,
+                      border: '1px solid #E2E8F0',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                    }}
                   />
 
                   <Bar
                     dataKey="revenue"
                     name="Omzet"
-                    fill="#0A6C44"
-                    radius={[5, 5, 0, 0]}
-                    maxBarSize={38}
-                  />
+                    radius={[7, 7, 0, 0]}
+                    maxBarSize={36}
+                  >
+                    {dailySales.map((entry) => (
+                      <Cell
+                        key={entry.date}
+                        fill={getGradientFill(entry.revenue, maxDailyRevenue, 'dailyBar')}
+                      />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -274,7 +363,7 @@ export default function SalesAnalytics({
           </div>
         </section>
 
-        <PeakHoursChart data={data} loading={loading} />
+        <PeakHoursChart data={data} loading={loading} variant="expanded" />
       </div>
 
       {/* KINERJA PRODUK */}

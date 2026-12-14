@@ -1,10 +1,11 @@
-﻿
+
 'use client';
 
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,14 +23,9 @@ interface DailySalesChartProps {
 
 function getPeriodTitle(period: DashboardPeriod): string {
   const titles: Record<DashboardPeriod, string> = {
-    all: 'Penjualan Semua Periode',
     '7days': 'Penjualan 7 Hari Terakhir',
-    '30days': 'Penjualan 30 Hari Terakhir',
-    'previous-month': 'Penjualan 2 Bulan Sebelumnya',
-    q1: 'Penjualan Kuartal 1',
-    q2: 'Penjualan Kuartal 2',
-    q3: 'Penjualan Kuartal 3',
-    custom: 'Penjualan Rentang Kustom',
+    '30days': 'Penjualan 1 Bulan Terakhir',
+    custom: 'Penjualan Rentang Tanggal',
   };
 
   return titles[period];
@@ -67,17 +63,34 @@ export default function DailySalesChart({
   }));
 
   const hasData = chartData.length > 0;
+  const maxRevenue = chartData.reduce(
+    (max, item) => (item.revenue > max ? item.revenue : max),
+    0,
+  );
+  const peakEntry =
+    maxRevenue > 0
+      ? chartData.find((item) => item.revenue === maxRevenue) ?? null
+      : null;
+
+  const getBarFill = (revenue: number) => {
+    if (maxRevenue <= 0) return 'url(#barGradMid)';
+    if (revenue === maxRevenue) return 'url(#barGradPeak)';
+    const ratio = revenue / maxRevenue;
+    if (ratio >= 0.75) return 'url(#barGradHigh)';
+    if (ratio >= 0.45) return 'url(#barGradMid)';
+    return 'url(#barGradLow)';
+  };
 
   return (
     <section className="dashboard-card daily-sales-card">
       <div className="daily-sales-header">
         <div>
           <h2 className="dashboard-card-title daily-sales-title">
-            {getPeriodTitle(period)}
+            Analisis Penjualan
           </h2>
 
           <p className="dashboard-description daily-sales-description">
-            Pendapatan aktual berdasarkan tanggal penjualan
+            {getPeriodTitle(period)}
           </p>
         </div>
 
@@ -95,9 +108,29 @@ export default function DailySalesChart({
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
-              margin={{ top: 10, right: 20, left: 15, bottom: 10 }}
+              margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
             >
+              <defs>
+                <linearGradient id="barGradLow" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#6EE7B7" />
+                  <stop offset="100%" stopColor="#34D399" />
+                </linearGradient>
+                <linearGradient id="barGradMid" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10B981" />
+                  <stop offset="100%" stopColor="#0D8A5E" />
+                </linearGradient>
+                <linearGradient id="barGradHigh" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0F8A5B" />
+                  <stop offset="100%" stopColor="#064E32" />
+                </linearGradient>
+                <linearGradient id="barGradPeak" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#F06449" />
+                  <stop offset="100%" stopColor="#C9382B" />
+                </linearGradient>
+              </defs>
+
               <CartesianGrid
+                stroke="#E2E8F0"
                 strokeDasharray="3 3"
                 vertical={false}
               />
@@ -106,7 +139,7 @@ export default function DailySalesChart({
                 dataKey="label"
                 tickLine={false}
                 axisLine={false}
-                tick={{ fontSize: 14, fill: '#000000' }}
+                tick={{ fontSize: 12, fill: '#64748B' }}
               />
 
               <YAxis
@@ -115,26 +148,38 @@ export default function DailySalesChart({
                 }
                 tickLine={false}
                 axisLine={false}
-                width={65}
-                tick={{ fontSize: 14, fill: '#000000' }}
+                width={58}
+                tick={{ fontSize: 12, fill: '#64748B' }}
               />
 
               <Tooltip
+                cursor={{ fill: 'rgba(10, 108, 68, 0.06)' }}
                 formatter={(value) => [
                   `Rp ${Number(value).toLocaleString('id-ID')}`,
                   'Pendapatan',
                 ]}
                 labelFormatter={(label) => `Tanggal: ${label}`}
-                contentStyle={{ fontSize: 14 }}
+                contentStyle={{
+                  fontSize: 12.5,
+                  borderRadius: 8,
+                  border: '1px solid #E2E8F0',
+                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                }}
               />
 
               <Bar
                 dataKey="revenue"
                 name="Pendapatan"
-                fill="#087b4b"
-                radius={[6, 6, 0, 0]}
-                maxBarSize={48}
-              />
+                radius={[7, 7, 0, 0]}
+                maxBarSize={42}
+              >
+                {chartData.map((entry) => (
+                  <Cell
+                    key={entry.date}
+                    fill={getBarFill(entry.revenue)}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         ) : (
@@ -149,7 +194,17 @@ export default function DailySalesChart({
       </div>
 
       <p className="daily-sales-note">
-        Grafik menggunakan data penjualan aktual dari API.
+        {peakEntry ? (
+          <>
+            Puncak penjualan:{' '}
+            <strong style={{ color: '#C23528' }}>
+              {peakEntry.label} (Rp {peakEntry.revenue.toLocaleString('id-ID')})
+            </strong>{' '}
+            · Intensitas warna menunjukkan tingkat omzet harian.
+          </>
+        ) : (
+          'Grafik menggunakan data penjualan aktual dari API.'
+        )}
       </p>
     </section>
   );

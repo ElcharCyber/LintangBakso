@@ -23,6 +23,7 @@ import {
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 
 import type { ApiResponseMeta } from '@/lib/api';
 import type { MarketTrendsData } from '@/lib/types';
@@ -135,7 +136,7 @@ function estimateSevenDayPrice(commodity: {
 
 
 export default function TrendsPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [data, setData] = useState<MarketTrendsData | null>(null);
   const [meta, setMeta] = useState<ApiResponseMeta | undefined>();
   const [loading, setLoading] = useState(true);
@@ -209,7 +210,7 @@ const loadTrends = useCallback(async (refresh = false) => {
 
       <main className="owner-dashboard-main">
         <Header
-          onMenuClick={() => setSidebarOpen((previous) => !previous)}
+          onMenuClick={toggleSidebar}
           title="Radar Tren"
           description="Pantau tren kuliner dan perubahan harga bahan pokok"
         />
@@ -416,6 +417,7 @@ const loadTrends = useCallback(async (refresh = false) => {
                                   }}
                                 >
                                   <CartesianGrid
+                                    stroke="#E2E8F0"
                                     strokeDasharray="3 3"
                                     vertical={false}
                                   />
@@ -423,7 +425,7 @@ const loadTrends = useCallback(async (refresh = false) => {
                                     dataKey="label"
                                     tickLine={false}
                                     axisLine={false}
-                                    tick={{ fontSize: 12, fill: '#43544a' }}
+                                    tick={{ fontSize: 12, fill: '#64748B' }}
                                   />
                                   <YAxis
                                     tickFormatter={(value) =>
@@ -432,20 +434,26 @@ const loadTrends = useCallback(async (refresh = false) => {
                                     tickLine={false}
                                     axisLine={false}
                                     width={58}
-                                    tick={{ fontSize: 12, fill: '#43544a' }}
+                                    tick={{ fontSize: 12, fill: '#64748B' }}
                                   />
                                   <Tooltip
                                     formatter={(value) => [
                                       formatRupiah(Number(value)),
                                       'Harga',
                                     ]}
+                                    contentStyle={{
+                                      fontSize: 12.5,
+                                      borderRadius: 8,
+                                      border: '1px solid #E2E8F0',
+                                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                                    }}
                                   />
                                   <Line
                                     type="monotone"
                                     dataKey="price"
-                                    stroke="#087b4b"
+                                    stroke="#0A6C44"
                                     strokeWidth={2.5}
-                                    dot={{ r: 3.5, fill: '#087b4b' }}
+                                    dot={{ r: 3.5, fill: '#0A6C44' }}
                                     activeDot={{ r: 5 }}
                                   />
                                 </LineChart>

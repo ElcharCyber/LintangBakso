@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 import SalesHistory from '@/components/sales/SalesHistory';
 import { getSalesUploadHistory } from '@/lib/services/sales.service';
 import type { SalesUploadResult } from '@/lib/types';
 
 export default function SalesHistoryPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [history, setHistory] = useState<SalesUploadResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -50,9 +51,7 @@ export default function SalesHistoryPage() {
         <Header
           title="Riwayat Upload Penjualan"
           description="Lihat unggahan laporan penjualan berdasarkan bulan."
-          onMenuClick={() =>
-            setSidebarOpen((previous) => !previous)
-          }
+          onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content sales-page-content">
@@ -71,7 +70,14 @@ export default function SalesHistoryPage() {
             ) : error ? (
               <p role="alert">{error}</p>
             ) : (
-              <SalesHistory items={history} />
+              <SalesHistory
+                items={history}
+                onDeleted={(deletedBatchId) =>
+                  setHistory((prev) =>
+                    prev.filter((item) => item.batchId !== deletedBatchId),
+                  )
+                }
+              />
             )}
           </section>
         </div>

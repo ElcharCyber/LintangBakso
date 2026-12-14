@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 
 import {
   updateSalesUploadRow,
@@ -16,6 +16,7 @@ import { getMenuCategory } from '@/lib/menu-categories';
 interface SalesUploadDetailProps {
   detail: SalesUploadDetail;
   onUpdated: (row: SalesUploadDetailRow) => void;
+  onDeleted?: () => void;
 }
 
 const formatCurrency = (value: number) =>
@@ -28,12 +29,43 @@ const formatCurrency = (value: number) =>
 export default function SalesUploadDetail({
   detail,
   onUpdated,
+  onDeleted,
 }: SalesUploadDetailProps) {
   const [draftRows, setDraftRows] = useState<
     Record<string, SalesUploadDetailRow>
   >({});
   const [savingRowId, setSavingRowId] = useState('');
   const [message, setMessage] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  async function handleConfirmDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const response = await fetch(
+        `/api/sales/batches/${encodeURIComponent(detail.batch.batchId)}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+        },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Gagal menghapus dokumen.');
+      }
+      setShowDeleteConfirm(false);
+      onDeleted?.();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Gagal menghapus dokumen.',
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const rows = useMemo(
     () =>
@@ -105,8 +137,67 @@ export default function SalesUploadDetail({
           </p>
         </div>
 
-        <span className="dashboard-badge">Dapat Diedit</span>
+        <div className="sales-upload-detail-actions">
+          <span className="dashboard-badge">Dapat Diedit</span>
+          <button
+            type="button"
+            className="danger-icon-button"
+            onClick={() => {
+              setDeleteError('');
+              setShowDeleteConfirm(true);
+            }}
+          >
+            <Trash2 size={15} />
+            <span>Hapus Dokumen</span>
+          </button>
+        </div>
       </div>
+
+      {showDeleteConfirm && (
+        <div
+          className="profile-dialog-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-detail-title"
+          onClick={() => {
+            if (!deleting) setShowDeleteConfirm(false);
+          }}
+        >
+          <div
+            className="profile-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="delete-detail-title">Konfirmasi Hapus Dokumen</h3>
+            <p>
+              Apakah Anda yakin ingin menghapus{' '}
+              <strong>{detail.batch.fileName}</strong>? Dokumen ini beserta
+              seluruh data transaksinya akan dihapus secara permanen.
+            </p>
+            {deleteError && (
+              <p className="inventory-message error">{deleteError}</p>
+            )}
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="forecast-secondary-button"
+                disabled={deleting}
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="danger-solid-button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+              >
+                <Trash2 size={15} />
+                {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {message && (
         <p className="sales-upload-detail-message" role="status">

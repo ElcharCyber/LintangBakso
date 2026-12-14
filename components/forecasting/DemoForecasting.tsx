@@ -301,8 +301,10 @@ export default function DemoForecasting({
       menuMap.set(key, current);
     }
 
-    return Array.from(menuMap.values()).sort((a, b) =>
-      a.menuName.localeCompare(b.menuName),
+    return Array.from(menuMap.values()).sort(
+      (a, b) =>
+        b.totalQuantity - a.totalQuantity ||
+        a.menuName.localeCompare(b.menuName),
     );
   }, [filteredTableData, data.modelUsed]);
 
@@ -492,60 +494,82 @@ export default function DemoForecasting({
   const hasForecast = filteredTableData.length > 0;
   const hasActual = filteredActuals.length > 0;
 
-  // Empat kartu status setelah filter.
+  const avgDailyPortions =
+    filteredSummary.forecastDailyWithTrend.length > 0
+      ? filteredSummary.totalQuantity /
+        filteredSummary.forecastDailyWithTrend.length
+      : 0;
+  const activeMenuCount = groupedMenuForecasts.filter(
+    (menu) => menu.totalQuantity > 0,
+  ).length;
+
+  // Empat kartu ringkasan KPI setelah filter.
   const cards = [
     {
       title: 'Total Permintaan',
       value: `${numberFormat(filteredSummary.totalQuantity)} porsi`,
       description: hasForecast
-        ? `Total permintaan terproyeksi selama ${data.periodDays} hari.`
-        : 'Belum ada data permintaan yang sesuai filter.',
+        ? `Akumulasi proyeksi ${data.periodDays} hari ke depan`
+        : 'Belum ada data sesuai filter',
       icon: ChartNoAxesCombined,
     },
     {
-      title: 'Perkiraan Omzet Proyeksi',
+      title: 'Estimasi Omzet',
       value: formatCurrency(filteredSummary.totalRevenue),
       description: !hasForecast
-        ? 'Belum ada estimasi omzet.'
+        ? 'Belum ada estimasi omzet'
         : isFallback
-          ? 'Estimasi simulasi dari dataset demo, bukan omzet aktual.'
-          : 'Akumulasi estimasi omzet dari API Forecasting.',
-      icon: ChartNoAxesCombined,
+          ? 'Estimasi simulasi fallback'
+          : 'Proyeksi pendapatan periode aktif',
+      icon: TrendingUp,
     },
     {
       title: 'Hari Puncak',
       value: filteredSummary.peakDay
         ? formatDate(filteredSummary.peakDay.date, true)
-        : '-',
+        : '—',
       description: filteredSummary.peakDay
-        ? `${numberFormat(filteredSummary.peakDay.quantity)} porsi diproyeksikan.`
-        : 'Data belum tersedia.',
+        ? `${numberFormat(filteredSummary.peakDay.quantity)} porsi diproyeksikan`
+        : 'Data belum tersedia',
       icon: CalendarDays,
     },
     {
-      title: 'Prediksi Kerugian Food Waste',
-      value: 'Belum tersedia',
-      description:
-        'Data kerugian Food Waste belum tersedia untuk dihitung.',
-      icon: TrendingDown,
+      title: 'Rata-rata Harian',
+      value: hasForecast ? `${numberFormat(avgDailyPortions)} porsi` : '—',
+      description: hasForecast
+        ? `${activeMenuCount} menu aktif terproyeksi`
+        : 'Belum ada data harian',
+      icon: ChartNoAxesCombined,
     },
   ];
 
   return (
     <div className="forecast-content">
-      <section className="forecast-status-row">
-        <div className="forecast-status-chip">
-          <CalendarDays size={14} />
-          Periode proyeksi: {periodLabel}
+      {/* Bar Status & Muat Ulang */}
+      <section className="forecast-topbar">
+        <div className="forecast-status-row">
+          <div className="forecast-status-chip forecast-status-chip--primary">
+            <CalendarDays size={14} />
+            <span>Periode: {periodLabel}</span>
+          </div>
+
+          {isFallback && (
+            <div className="forecast-status-chip">
+              <span>
+                {hasForecast ? 'Mode Fallback' : 'Data Belum Tersedia'}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="forecast-status-chip">
-          {isFallback
-            ? hasForecast
-              ? 'Data Fallback'
-              : 'Fallback: Data Belum Tersedia'
-            : 'Data Forecasting API'}
-        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          className="forecast-secondary-button"
+        >
+          <RefreshCw size={15} />
+          Muat Ulang
+        </button>
       </section>
 
       {filterNotice && (
@@ -554,105 +578,79 @@ export default function DemoForecasting({
         </div>
       )}
 
-      <div className="forecast-section-toolbar">
-        <p>
-          Ringkasan proyeksi permintaan untuk {data.periodDays} hari.
-        </p>
+      {/* Filter Bar Inline */}
+      <section className="forecast-filter-panel forecast-filter-panel--inline">
+        <div className="forecast-filter-field">
+          <label htmlFor="forecast-menu-search">Cari Menu</label>
+          <input
+            id="forecast-menu-search"
+            type="search"
+            list="forecast-menu-options"
+            value={draftMenuSearch}
+            placeholder="Cari nama menu..."
+            onChange={(event) =>
+              setDraftMenuSearch(event.target.value)
+            }
+          />
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          className="forecast-secondary-button"
-        >
-          <RefreshCw size={16} />
-          Muat Ulang
-        </button>
-      </div>
-
-      {/* Filter Forecasting */}
-      <section className="forecast-filter-panel forecast-filter-panel--top">
-        <div className="forecast-filter-grid">
-          <div className="forecast-filter-field">
-            <label htmlFor="forecast-menu-search">
-              Cari Nama Menu
-            </label>
-
-            <input
-              id="forecast-menu-search"
-              type="search"
-              list="forecast-menu-options"
-              value={draftMenuSearch}
-              placeholder="Cari nama menu..."
-              onChange={(event) =>
-                setDraftMenuSearch(event.target.value)
-              }
-            />
-
-            <datalist id="forecast-menu-options">
-              {Array.from(
-                new Set(
-                  summary.tableData.map((row) => row.menuName),
-                ),
-              )
-                .sort()
-                .map((menuName) => (
-                  <option key={menuName} value={menuName} />
-                ))}
-            </datalist>
-          </div>
-
-          <div className="forecast-filter-field">
-            <label htmlFor="forecast-category">
-              Kategori Menu
-            </label>
-
-            <select
-              id="forecast-category"
-              value={draftCategory}
-              onChange={(event) =>
-                setDraftCategory(
-                  event.target.value as CategoryFilter,
-                )
-              }
-            >
-              <option value="all">Semua Kategori</option>
-
-              {CATEGORY_OPTIONS.map((category) => (
-                <option key={category} value={category}>
-                  {CATEGORY_LABELS[category]}
-                </option>
+          <datalist id="forecast-menu-options">
+            {Array.from(
+              new Set(
+                summary.tableData.map((row) => row.menuName),
+              ),
+            )
+              .sort()
+              .map((menuName) => (
+                <option key={menuName} value={menuName} />
               ))}
-            </select>
-          </div>
-
-          <div className="forecast-filter-field">
-            <label htmlFor="forecast-detail-metric">
-              Tampilan Rincian
-            </label>
-
-            <select
-              id="forecast-detail-metric"
-              value={draftDetailMetric}
-              onChange={(event) =>
-                setDraftDetailMetric(
-                  event.target.value as DetailMetricFilter,
-                )
-              }
-            >
-              <option value="all">Semua Data</option>
-              <option value="portion">Proyeksi Porsi</option>
-              <option value="revenue">Proyeksi Omzet</option>
-            </select>
-          </div>
+          </datalist>
         </div>
 
-        <div className="forecast-filter-actions forecast-filter-actions--right">
+        <div className="forecast-filter-field">
+          <label htmlFor="forecast-category">Kategori</label>
+          <select
+            id="forecast-category"
+            value={draftCategory}
+            onChange={(event) =>
+              setDraftCategory(
+                event.target.value as CategoryFilter,
+              )
+            }
+          >
+            <option value="all">Semua Kategori</option>
+
+            {CATEGORY_OPTIONS.map((category) => (
+              <option key={category} value={category}>
+                {CATEGORY_LABELS[category]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="forecast-filter-field">
+          <label htmlFor="forecast-detail-metric">Tampilan</label>
+          <select
+            id="forecast-detail-metric"
+            value={draftDetailMetric}
+            onChange={(event) =>
+              setDraftDetailMetric(
+                event.target.value as DetailMetricFilter,
+              )
+            }
+          >
+            <option value="all">Semua Data</option>
+            <option value="portion">Proyeksi Porsi</option>
+            <option value="revenue">Proyeksi Omzet</option>
+          </select>
+        </div>
+
+        <div className="forecast-filter-actions">
           <button
             type="button"
             className="forecast-filter-button"
             onClick={applyFilters}
           >
-            Terapkan Filter
+            Terapkan
           </button>
 
           <button
@@ -660,12 +658,12 @@ export default function DemoForecasting({
             className="forecast-secondary-button"
             onClick={resetFilters}
           >
-            Reset Filter
+            Reset
           </button>
         </div>
       </section>
 
-      {/* Empat kartu status tepat setelah filter. */}
+      {/* Empat kartu KPI ringkas */}
       <section className="forecast-summary-grid">
         {cards.map((card) => {
           const Icon = card.icon;
@@ -675,13 +673,12 @@ export default function DemoForecasting({
               className="forecast-summary-card"
               key={card.title}
             >
-              <div className="forecast-summary-icon">
-                <Icon size={20} />
+              <div className="forecast-summary-top">
+                <p className="forecast-summary-title">{card.title}</p>
+                <div className="forecast-summary-icon">
+                  <Icon size={17} />
+                </div>
               </div>
-
-              <p className="forecast-summary-title">
-                {card.title}
-              </p>
 
               <h2 className="forecast-summary-value">
                 {card.value}
@@ -695,7 +692,7 @@ export default function DemoForecasting({
         })}
       </section>
 
-      {/* Grafik */}
+      {/* Grafik Aktual vs Proyeksi Demand & Tren Estimasi Omzet */}
       <div className="forecast-chart-grid">
         <section className="forecast-panel">
           <div className="forecast-panel-heading">
@@ -715,7 +712,7 @@ export default function DemoForecasting({
                   margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
                 >
                   <CartesianGrid
-                    stroke="#edf1ed"
+                    stroke="#E2E8F0"
                     strokeDasharray="3 3"
                     vertical={false}
                   />
@@ -725,13 +722,13 @@ export default function DemoForecasting({
                     tickFormatter={(value: string) =>
                       formatDate(value)
                     }
-                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
 
                   <YAxis
-                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                     allowDecimals={false}
@@ -745,6 +742,12 @@ export default function DemoForecasting({
                       `${numberFormat(Number(value))} porsi`,
                       name === 'Aktual' ? 'Aktual' : 'Proyeksi',
                     ]}
+                    contentStyle={{
+                      fontSize: 12.5,
+                      borderRadius: 8,
+                      border: '1px solid #E2E8F0',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                    }}
                   />
 
                   <Legend
@@ -757,22 +760,23 @@ export default function DemoForecasting({
                     type="monotone"
                     dataKey="actualQuantity"
                     name="Aktual"
-                    stroke="#16A34A"
-                    strokeWidth={3}
+                    stroke="#0A6C44"
+                    strokeWidth={2.5}
                     connectNulls={false}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 6 }}
+                    dot={{ r: 3, fill: '#0A6C44' }}
+                    activeDot={{ r: 5 }}
                   />
 
                   <Line
                     type="monotone"
                     dataKey="forecastQuantity"
                     name="Proyeksi"
-                    stroke="#DC2626"
-                    strokeWidth={3}
+                    stroke="#E0483A"
+                    strokeWidth={2.5}
+                    strokeDasharray="5 4"
                     connectNulls={false}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 6 }}
+                    dot={{ r: 3, fill: '#E0483A' }}
+                    activeDot={{ r: 5 }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -813,7 +817,7 @@ export default function DemoForecasting({
                   margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
                 >
                   <CartesianGrid
-                    stroke="#edf1ed"
+                    stroke="#E2E8F0"
                     strokeDasharray="3 3"
                     vertical={false}
                   />
@@ -823,13 +827,13 @@ export default function DemoForecasting({
                     tickFormatter={(value: string) =>
                       formatDate(value)
                     }
-                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                   />
 
                   <YAxis
-                    tick={{ fill: '#54816d', fontSize: 12 }}
+                    tick={{ fill: '#64748B', fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(value: number) =>
@@ -847,6 +851,12 @@ export default function DemoForecasting({
                         ? 'Omzet Aktual'
                         : 'Estimasi Omzet',
                     ]}
+                    contentStyle={{
+                      fontSize: 12.5,
+                      borderRadius: 8,
+                      border: '1px solid #E2E8F0',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                    }}
                   />
 
                   <Legend
@@ -859,22 +869,23 @@ export default function DemoForecasting({
                     type="monotone"
                     dataKey="actualRevenue"
                     name="Omzet Aktual"
-                    stroke="#16A34A"
-                    strokeWidth={3}
+                    stroke="#0A6C44"
+                    strokeWidth={2.5}
                     connectNulls={false}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 6 }}
+                    dot={{ r: 3, fill: '#0A6C44' }}
+                    activeDot={{ r: 5 }}
                   />
 
                   <Line
                     type="monotone"
                     dataKey="forecastRevenue"
                     name="Estimasi Omzet"
-                    stroke="#DC2626"
-                    strokeWidth={3}
+                    stroke="#0D9488"
+                    strokeWidth={2.5}
+                    strokeDasharray="5 4"
                     connectNulls={false}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 6 }}
+                    dot={{ r: 3, fill: '#0D9488' }}
+                    activeDot={{ r: 5 }}
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -893,32 +904,31 @@ export default function DemoForecasting({
           <div>
             <h2>Rincian Proyeksi Setiap Menu</h2>
             <p>
-              Pilih menu untuk melihat proyeksi permintaan dan kebutuhan
-              bahan atau Ingredients Menu.
+              Diurutkan dari permintaan tertinggi. Pilih menu untuk melihat
+              detail harian dan kebutuhan bahan baku.
             </p>
           </div>
+
+          <span className="forecast-count-badge">
+            {groupedMenuForecasts.length > 8
+              ? `${groupedMenuForecasts.length} menu · Scroll untuk lainnya`
+              : `${groupedMenuForecasts.length} menu`}
+          </span>
         </div>
 
-        <p className="forecast-filter-result">
-          Menampilkan <strong>{groupedMenuForecasts.length}</strong>{' '}
-          menu dari <strong>{summary.tableData.length}</strong> data
-          proyeksi.
-        </p>
-
-        <div className="forecast-table-scroll">
+        <div className="forecast-table-scroll forecast-table-scroll--compact">
           <table className="forecast-daily-table">
             <thead>
               <tr>
                 <th>Nama Menu</th>
                 <th>Kategori</th>
-                <th>Model</th>
 
                 {detailMetric !== 'revenue' && (
                   <th className="text-right">Total Porsi</th>
                 )}
 
                 {detailMetric !== 'portion' && (
-                  <th className="text-right">Total Omzet</th>
+                  <th className="text-right">Estimasi Omzet</th>
                 )}
 
                 <th className="text-right">Aksi</th>
@@ -935,13 +945,15 @@ export default function DemoForecasting({
                       {menu.menuName}
                     </td>
 
-                    <td>{CATEGORY_LABELS[menu.category]}</td>
-
-                    <td>{menu.modelUsed}</td>
+                    <td>
+                      <span className="forecast-category-pill">
+                        {CATEGORY_LABELS[menu.category]}
+                      </span>
+                    </td>
 
                     {detailMetric !== 'revenue' && (
                       <td className="text-right forecast-quantity">
-                        {numberFormat(menu.totalQuantity)}
+                        {numberFormat(menu.totalQuantity)} porsi
                       </td>
                     )}
 
@@ -954,10 +966,10 @@ export default function DemoForecasting({
                     <td className="text-right">
                       <Link
                         href={`/forecasting/${encodeURIComponent(menu.menuName)}`}
-                        className="forecast-secondary-button"
+                        className="forecast-detail-link"
                       >
+                        Detail
                         <ChevronRight size={15} />
-                        Lihat Rincian
                       </Link>
                     </td>
                   </tr>
@@ -974,22 +986,20 @@ export default function DemoForecasting({
         </div>
 
         <p className="forecast-table-note">
-          Data aktual bersumber dari API penjualan. Data proyeksi
-          bersumber dari API forecasting. Kebutuhan bahan baku
-          dihitung berdasarkan resep dan jumlah proyeksi, sedangkan
-          pengurangan stok dan perhitungan pembelian dilakukan melalui
-          fitur Smart Belanja.
+          Proyeksi permintaan diterapkan khusus pada{' '}
+          <strong>25 produk utama</strong> dengan frekuensi pembelian tertinggi.
+          44 produk lainnya bersifat intermiten dan dikelola menggunakan kebijakan
+          operasional.
         </p>
       </section>
 
-      {/* Ringkasan permintaan harian berada di bagian paling bawah */}
+      {/* Ringkasan permintaan harian */}
       <section className="forecast-panel">
         <div className="forecast-panel-heading">
           <div>
             <h2>Ringkasan Permintaan Harian</h2>
             <p>
-              Perbandingan jumlah porsi hasil proyeksi setiap hari
-              berdasarkan filter yang diterapkan.
+              Perbandingan proyeksi porsi dan tren permintaan harian berdasarkan filter aktif.
             </p>
           </div>
         </div>
@@ -1011,7 +1021,7 @@ export default function DemoForecasting({
                   <td>{formatDate(day.date, true)}</td>
 
                   <td className="text-right forecast-quantity">
-                    {numberFormat(day.quantity)}
+                    {numberFormat(day.quantity)} porsi
                   </td>
 
                   <td className="text-right">
@@ -1019,15 +1029,17 @@ export default function DemoForecasting({
                   </td>
 
                   <td>
-                    <span className="forecast-operational-action">
+                    <span
+                      className={`forecast-trend-pill forecast-trend-pill--${day.trend}`}
+                    >
                       {day.trend === 'naik' ? (
                         <>
-                          <TrendingUp size={14} />
+                          <TrendingUp size={13} />
                           Naik
                         </>
                       ) : day.trend === 'turun' ? (
                         <>
-                          <TrendingDown size={14} />
+                          <TrendingDown size={13} />
                           Turun
                         </>
                       ) : day.trend === 'stabil' ? (

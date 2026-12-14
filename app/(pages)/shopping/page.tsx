@@ -1,10 +1,11 @@
-﻿
+
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 import ShoppingList from '@/components/shopping/ShoppingList';
 
 import type {
@@ -25,7 +26,7 @@ const isPreviewMode =
   process.env.NEXT_PUBLIC_SHOPPING_PREVIEW === 'true';
 
 export default function ShoppingPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
 
   const [shoppingData, setShoppingData] =
     useState<ShoppingListData | null>(null);
@@ -134,9 +135,7 @@ export default function ShoppingPage() {
         <Header
           title="Smart Belanja"
           description="Kelola kebutuhan pembelian bahan baku Bakso Lintang"
-          onMenuClick={() =>
-            setSidebarOpen((previous) => !previous)
-          }
+          onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content shopping-page">

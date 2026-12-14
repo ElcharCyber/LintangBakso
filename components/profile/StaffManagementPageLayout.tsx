@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Info,
+  Trash2,
   User as UserIcon,
   UserPlus,
   Users,
@@ -17,6 +18,7 @@ import {
 import type { User } from '@/lib/types';
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 
 interface StaffManagementPageLayoutProps {
   user: User;
@@ -35,7 +37,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function StaffManagementPageLayout({
   user,
 }: StaffManagementPageLayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
 
   // Form pembuatan akun
   const [name, setName] = useState('');
@@ -46,10 +48,34 @@ export default function StaffManagementPageLayout({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [formInfo, setFormInfo] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  // Daftar akun staff. Masih kosong sampai backend tersedia.
-  // TODO: isi dari GET /api/staff saat kontrak backend sudah disepakati.
-  const [staffAccounts] = useState<StaffAccount[]>([]);
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([]);
+  const [loadingStaff, setLoadingStaff] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<StaffAccount | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/staff', { credentials: 'include' })
+      .then((res) => res.json())
+      .then((result) => {
+        if (active && result?.success && Array.isArray(result.data)) {
+          setStaffAccounts(result.data as StaffAccount[]);
+        }
+      })
+      .catch(() => {
+        // biarkan kosong bila gagal memuat
+      })
+      .finally(() => {
+        if (active) setLoadingStaff(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Bersihkan object URL preview agar tidak bocor memori.
   useEffect(() => {
@@ -77,8 +103,10 @@ export default function StaffManagementPageLayout({
     setPhotoPreview(URL.createObjectURL(file));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
+
     setFormError('');
     setFormInfo('');
 
@@ -97,14 +125,72 @@ export default function StaffManagementPageLayout({
       return;
     }
 
-    // TODO: kirim ke backend, mis. POST /api/staff dengan FormData
-    // (name, email, password, photoFile), lalu refresh daftar akun.
-    // Password tidak boleh disimpan di state setelah berhasil dikirim.
     void photoFile;
 
-    setFormInfo(
-      'Formulir sudah valid, tetapi akun belum dibuat karena backend pengelolaan akun belum terhubung.',
-    );
+    try {
+      setSubmitting(true);
+      const response = await fetch('/api/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+        }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Gagal membuat akun staff.');
+      }
+
+      if (result.data) {
+        setStaffAccounts((prev) => [result.data as StaffAccount, ...prev]);
+      }
+      setName('');
+      setEmail('');
+      setPassword('');
+      setPhotoFile(null);
+      setPhotoPreview(null);
+      setFormInfo('Akun Kitchen Staff berhasil dibuat.');
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Gagal membuat akun staff.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDeleteStaff = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+
+    try {
+      const response = await fetch(
+        `/api/staff/${encodeURIComponent(deleteTarget.id)}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+        },
+      );
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Gagal menghapus akun staff.');
+      }
+
+      setStaffAccounts((prev) =>
+        prev.filter((item) => item.id !== deleteTarget.id),
+      );
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Gagal menghapus akun staff.',
+      );
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -118,7 +204,7 @@ export default function StaffManagementPageLayout({
         <Header
           title="Kelola Akun Staff"
           description="Kelola akun Kitchen Staff Bakso Lintang."
-          onMenuClick={() => setSidebarOpen((prev) => !prev)}
+          onMenuClick={toggleSidebar}
           user={user}
         />
 
@@ -244,8 +330,12 @@ export default function StaffManagementPageLayout({
                   )}
 
                   <div className="staff-form-actions">
-                    <button type="submit" className="profile-button-primary">
-                      Buat akun
+                    <button
+                      type="submit"
+                      className="profile-button-primary"
+                      disabled={submitting}
+                    >
+                      {submitting ? 'Membuat akun...' : 'Buat akun'}
                     </button>
                   </div>
                 </div>
@@ -268,15 +358,16 @@ export default function StaffManagementPageLayout({
                 </div>
               </div>
 
-              {staffAccounts.length === 0 ? (
+              {loadingStaff ? (
+                <p>Memuat daftar akun staff...</p>
+              ) : staffAccounts.length === 0 ? (
                 <div className="staff-management-notice">
                   <Info size={19} />
                   <div>
-                    <strong>Belum ada data akun staff</strong>
+                    <strong>Belum ada akun Kitchen Staff</strong>
                     <p>
-                      Daftar belum dapat ditampilkan karena layanan
-                      pengelolaan akun masih menunggu implementasi dan
-                      kesepakatan kontrak Backend.
+                      Gunakan formulir di atas untuk menambahkan akun Kitchen
+                      Staff baru.
                     </p>
                   </div>
                 </div>
@@ -302,6 +393,19 @@ export default function StaffManagementPageLayout({
                         <strong>{staff.name}</strong>
                         <span>{staff.email}</span>
                       </div>
+
+                      <button
+                        type="button"
+                        className="danger-icon-button danger-icon-button--compact"
+                        aria-label={`Hapus akun ${staff.name}`}
+                        onClick={() => {
+                          setDeleteError('');
+                          setDeleteTarget(staff);
+                        }}
+                      >
+                        <Trash2 size={15} />
+                        <span>Hapus</span>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -310,6 +414,52 @@ export default function StaffManagementPageLayout({
           </div>
         </div>
       </main>
+
+      {deleteTarget && (
+        <div
+          className="profile-dialog-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-staff-title"
+          onClick={() => {
+            if (!deleting) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="profile-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="delete-staff-title">Konfirmasi Hapus Akun Staff</h3>
+            <p>
+              Apakah Anda yakin ingin menghapus akun staff{' '}
+              <strong>{deleteTarget.name}</strong> ({deleteTarget.email})? Akun
+              ini akan dihapus secara permanen.
+            </p>
+            {deleteError && (
+              <p className="inventory-message error">{deleteError}</p>
+            )}
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="forecast-secondary-button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className="danger-solid-button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDeleteStaff()}
+              >
+                <Trash2 size={15} />
+                {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

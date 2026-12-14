@@ -124,6 +124,9 @@ export type Database = {
           created_at: string;
           status: 'sale' | 'refund';
           refund_reason: string | null;
+          payment_method: string | null;
+          sales_channel: string | null;
+          visit_hour: number | null;
         };
         Insert: {
           id?: string;
@@ -135,6 +138,9 @@ export type Database = {
           created_at?: string;
           status?: 'sale' | 'refund';
           refund_reason?: string | null;
+          payment_method?: string | null;
+          sales_channel?: string | null;
+          visit_hour?: number | null;
         };
         Update: {
           id?: string;
@@ -146,6 +152,9 @@ export type Database = {
           created_at?: string;
           status?: 'sale' | 'refund';
           refund_reason?: string | null;
+          payment_method?: string | null;
+          sales_channel?: string | null;
+          visit_hour?: number | null;
         };
         Relationships: [
           {

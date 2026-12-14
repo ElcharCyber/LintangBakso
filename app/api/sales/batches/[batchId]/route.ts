@@ -150,3 +150,84 @@ export async function GET(
     );
   }
 }
+
+
+export async function DELETE(
+  _request: NextRequest,
+  context: RouteContext,
+) {
+  const auth = await requireRole(['owner']);
+
+  if (auth.error) {
+    return auth.error;
+  }
+
+  const { batchId } = await context.params;
+
+  if (!batchId?.trim()) {
+    return apiError('BAD_REQUEST', 'Batch ID tidak valid.', 400);
+  }
+
+  try {
+    const { data: existing, error: findError } = await auth.supabase
+      .from('upload_batches')
+      .select('id, file_name')
+      .eq('id', batchId)
+      .maybeSingle();
+
+    if (findError) {
+      return apiError(
+        'INTERNAL_ERROR',
+        'Gagal memeriksa riwayat upload penjualan.',
+        500,
+      );
+    }
+
+    if (!existing) {
+      return apiError(
+        'NOT_FOUND',
+        'Dokumen riwayat upload tidak ditemukan.',
+        404,
+      );
+    }
+
+    const { error: deleteSalesError } = await auth.supabase
+      .from('daily_sales')
+      .delete()
+      .eq('upload_id', batchId);
+
+    if (deleteSalesError) {
+      return apiError(
+        'INTERNAL_ERROR',
+        `Gagal menghapus transaksi pada dokumen: ${deleteSalesError.message}`,
+        500,
+      );
+    }
+
+    const { error: deleteBatchError } = await auth.supabase
+      .from('upload_batches')
+      .delete()
+      .eq('id', batchId);
+
+    if (deleteBatchError) {
+      return apiError(
+        'INTERNAL_ERROR',
+        `Gagal menghapus dokumen riwayat upload: ${deleteBatchError.message}`,
+        500,
+      );
+    }
+
+    return apiSuccess(
+      { batchId, fileName: existing.file_name },
+      'Dokumen berhasil dihapus secara permanen.',
+      200,
+    );
+  } catch (error) {
+    console.error('[DELETE /api/sales/batches/[batchId]] Error:', error);
+    return apiError(
+      'INTERNAL_ERROR',
+      'Terjadi kesalahan saat menghapus dokumen.',
+      500,
+    );
+  }
+}

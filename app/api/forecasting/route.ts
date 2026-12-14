@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { apiError, apiSuccess, requireRole } from '@/lib/api-helpers';
+import { isModeledSarimaxMenu } from '@/lib/constants';
+import { runDailyProcessing } from '@/lib/services/cron.service';
 import type {
   DailyForecast,
   ForecastingData,
@@ -437,7 +439,7 @@ export async function GET(request: NextRequest) {
 
     const latestActualDate = actualResult.date;
 
-    const { data: latestRun, error: runError } = await supabase
+    let { data: latestRun, error: runError } = await supabase
       .from('forecast_runs')
       .select('id, generated_at, model_used, horizon_days')
       .order('generated_at', { ascending: false })
@@ -455,6 +457,181 @@ export async function GET(request: NextRequest) {
         'Gagal mengambil riwayat proses forecasting.',
         500,
       );
+    }
+
+    const addOneDayIso = (isoDate: string): string => {
+      const [y, m, d] = isoDate.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    };
+
+    const loadRowsForRun = async (run: {
+      id: string;
+      generated_at: string;
+      model_used: string;
+      horizon_days: number;
+    }) => {
+      const { data: forecastRows, error: rowsError } = await supabase
+        .from('menu_forecasts')
+        .select(
+          'id, menu_id, target_date, predicted_quantity, lower_bound, upper_bound, estimated_revenue, menus!inner(id, name)',
+        )
+        .eq('run_id', run.id)
+        .order('target_date', { ascending: true });
+
+      if (rowsError) {
+        return { rows: null, error: rowsError };
+      }
+
+      const rows = (forecastRows ?? []) as unknown as MenuForecastRow[];
+      const isStaticJsonRun = String(run.model_used ?? '')
+        .toUpperCase()
+        .startsWith('SARIMAX');
+      const jsonLookup = isStaticJsonRun
+        ? await loadJsonForecastLookup()
+        : new Map<string, DemoForecastRow[]>();
+
+      const weeklyUpperByMenu = new Map<string, number>();
+      const weeklyPredByMenu = new Map<string, number>();
+
+      for (const row of rows) {
+        weeklyUpperByMenu.set(
+          row.menu_id,
+          (weeklyUpperByMenu.get(row.menu_id) ?? 0) +
+            (Number(row.upper_bound) || 0),
+        );
+
+        weeklyPredByMenu.set(
+          row.menu_id,
+          (weeklyPredByMenu.get(row.menu_id) ?? 0) +
+            (Number(row.predicted_quantity) || 0),
+        );
+      }
+
+      const groupedByDate = new Map<string, CompatibleMenuForecast[]>();
+
+      for (const row of rows) {
+        const menu = Array.isArray(row.menus) ? row.menus[0] : row.menus;
+        if (!menu) continue;
+        if (!isModeledSarimaxMenu(menu.name)) continue;
+
+        const dateKey = row.target_date.slice(0, 10);
+        if (latestActualDate && dateKey <= latestActualDate) {
+          continue;
+        }
+
+        const predictedQuantity = Number(row.predicted_quantity) || 0;
+        const lowerBound = Number(row.lower_bound) || 0;
+        const upperBound = Number(row.upper_bound) || 0;
+        const weeklyUpper = weeklyUpperByMenu.get(row.menu_id) ?? upperBound;
+        const weeklyPred =
+          weeklyPredByMenu.get(row.menu_id) ?? predictedQuantity;
+
+        const jsonRowsForMenu = isStaticJsonRun
+          ? jsonLookup.get(menu.name.trim().toLowerCase())
+          : undefined;
+        const forecastDow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+        const matchedJsonRow =
+          jsonRowsForMenu?.find((r) => r.date?.slice(0, 10) === dateKey) ??
+          jsonRowsForMenu?.find((r) => {
+            const d = String(r.date ?? '').slice(0, 10);
+            return (
+              /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+              new Date(`${d}T00:00:00Z`).getUTCDay() === forecastDow
+            );
+          }) ??
+          jsonRowsForMenu?.[0];
+
+        const item: CompatibleMenuForecast = {
+          menuId: row.menu_id,
+          menuName: menu.name,
+          predictedQuantity,
+          lowerBound,
+          upperBound,
+          estimatedRevenue: Number(row.estimated_revenue) || 0,
+          p80DailyShare: matchedJsonRow
+            ? toNumber(matchedJsonRow.p80_daily_share) || predictedQuantity
+            : predictedQuantity,
+          p90DailyShare: matchedJsonRow
+            ? toNumber(matchedJsonRow.p90_daily_share) || upperBound
+            : upperBound,
+          weeklyP80Ceil: matchedJsonRow
+            ? toNumber(matchedJsonRow.weekly_p80_ceil) || Math.ceil(weeklyPred)
+            : Math.ceil(weeklyPred),
+          weeklyP90Ceil: matchedJsonRow
+            ? toNumber(matchedJsonRow.weekly_p90_ceil) || Math.ceil(weeklyUpper)
+            : Math.ceil(weeklyUpper),
+          isInactive: matchedJsonRow
+            ? isInactiveRow(matchedJsonRow.is_inactive)
+            : weeklyPred <= 0,
+          modelUsed: matchedJsonRow?.model_used?.trim() || run.model_used,
+        };
+
+        const existing = groupedByDate.get(dateKey);
+        if (existing) {
+          existing.push(item);
+        } else {
+          groupedByDate.set(dateKey, [item]);
+        }
+      }
+
+      const forecasts: CompatibleDailyForecast[] = Array.from(
+        groupedByDate.entries(),
+      )
+        .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+        .slice(0, days)
+        .map(([date, items]) => ({
+          date,
+          items,
+        }));
+
+      return { rows: forecasts, error: null };
+    };
+
+    let forecasts: CompatibleDailyForecast[] = [];
+
+    if (latestRun) {
+      const initialLoad = await loadRowsForRun(latestRun);
+      if (initialLoad.error) {
+        console.error(
+          '[GET /api/forecasting] Forecasts query error:',
+          initialLoad.error,
+        );
+        return apiError(
+          'INTERNAL_ERROR',
+          'Gagal mengambil detail prediksi permintaan menu.',
+          500,
+        );
+      }
+      forecasts = initialLoad.rows ?? [];
+    }
+
+    // Auto-heal: jika belum ada forecast setelah tanggal penjualan aktual terakhir,
+    // hitung otomatis secara dinamis dari histori daily_sales.
+    if (forecasts.length === 0 && latestActualDate) {
+      try {
+        const nextTargetDate = addOneDayIso(latestActualDate);
+        await runDailyProcessing(nextTargetDate, true);
+
+        const { data: refreshedRun } = await supabase
+          .from('forecast_runs')
+          .select('id, generated_at, model_used, horizon_days')
+          .order('generated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (refreshedRun) {
+          latestRun = refreshedRun;
+          const refreshedLoad = await loadRowsForRun(refreshedRun);
+          if (!refreshedLoad.error) {
+            forecasts = refreshedLoad.rows ?? [];
+          }
+        }
+      } catch (autoHealErr) {
+        console.warn(
+          '[GET /api/forecasting] Auto-heal forecasting gagal:',
+          autoHealErr,
+        );
+      }
     }
 
     const loadDemoFallback = async () => {
@@ -541,143 +718,6 @@ export async function GET(request: NextRequest) {
         },
       );
     }
-
-    const { data: forecastRows, error: rowsError } = await supabase
-      .from('menu_forecasts')
-      .select(
-        'id, menu_id, target_date, predicted_quantity, lower_bound, upper_bound, estimated_revenue, menus!inner(id, name)',
-      )
-      .eq('run_id', latestRun.id)
-      .order('target_date', { ascending: true });
-
-    if (rowsError) {
-      console.error(
-        '[GET /api/forecasting] Forecasts query error:',
-        rowsError,
-      );
-
-      return apiError(
-        'INTERNAL_ERROR',
-        'Gagal mengambil detail prediksi permintaan menu.',
-        500,
-      );
-    }
-
-    const rows = (forecastRows ?? []) as unknown as MenuForecastRow[];
-    const jsonLookup = await loadJsonForecastLookup();
-
-    const weeklyUpperByMenu = new Map<string, number>();
-    const weeklyPredByMenu = new Map<string, number>();
-
-    for (const row of rows) {
-      weeklyUpperByMenu.set(
-        row.menu_id,
-        (weeklyUpperByMenu.get(row.menu_id) ?? 0) +
-          (Number(row.upper_bound) || 0),
-      );
-
-      weeklyPredByMenu.set(
-        row.menu_id,
-        (weeklyPredByMenu.get(row.menu_id) ?? 0) +
-          (Number(row.predicted_quantity) || 0),
-      );
-    }
-
-    const groupedByDate = new Map<
-      string,
-      CompatibleMenuForecast[]
-    >();
-
-    for (const row of rows) {
-      const menu = Array.isArray(row.menus)
-        ? row.menus[0]
-        : row.menus;
-
-      if (!menu) continue;
-
-      const dateKey = row.target_date.slice(0, 10);
-
-      if (
-        latestActualDate &&
-        dateKey <= latestActualDate
-      ) {
-        continue;
-      }
-
-      const predictedQuantity =
-        Number(row.predicted_quantity) || 0;
-
-      const lowerBound = Number(row.lower_bound) || 0;
-      const upperBound = Number(row.upper_bound) || 0;
-
-      const weeklyUpper =
-        weeklyUpperByMenu.get(row.menu_id) ?? upperBound;
-
-      const weeklyPred =
-        weeklyPredByMenu.get(row.menu_id) ??
-        predictedQuantity;
-
-      const jsonRowsForMenu = jsonLookup.get(
-        menu.name.trim().toLowerCase(),
-      );
-      const forecastDow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
-      const matchedJsonRow =
-        jsonRowsForMenu?.find((r) => r.date?.slice(0, 10) === dateKey) ??
-        jsonRowsForMenu?.find((r) => {
-          const d = String(r.date ?? '').slice(0, 10);
-          return (
-            /^\d{4}-\d{2}-\d{2}$/.test(d) &&
-            new Date(`${d}T00:00:00Z`).getUTCDay() === forecastDow
-          );
-        }) ??
-        jsonRowsForMenu?.[0];
-
-      const item: CompatibleMenuForecast = {
-        menuId: row.menu_id,
-        menuName: menu.name,
-        predictedQuantity,
-        lowerBound,
-        upperBound,
-        estimatedRevenue:
-          Number(row.estimated_revenue) || 0,
-        p80DailyShare: matchedJsonRow
-          ? toNumber(matchedJsonRow.p80_daily_share) || predictedQuantity
-          : predictedQuantity,
-        p90DailyShare: matchedJsonRow
-          ? toNumber(matchedJsonRow.p90_daily_share) || upperBound
-          : upperBound,
-        weeklyP80Ceil: matchedJsonRow
-          ? toNumber(matchedJsonRow.weekly_p80_ceil) || Math.ceil(weeklyPred)
-          : Math.ceil(weeklyPred),
-        weeklyP90Ceil: matchedJsonRow
-          ? toNumber(matchedJsonRow.weekly_p90_ceil) || Math.ceil(weeklyUpper)
-          : Math.ceil(weeklyUpper),
-        isInactive: matchedJsonRow
-          ? isInactiveRow(matchedJsonRow.is_inactive)
-          : false,
-        modelUsed: matchedJsonRow?.model_used?.trim() || latestRun.model_used,
-      };
-
-      const existing = groupedByDate.get(dateKey);
-
-      if (existing) {
-        existing.push(item);
-      } else {
-        groupedByDate.set(dateKey, [item]);
-      }
-    }
-
-    const forecasts: CompatibleDailyForecast[] = Array.from(
-      groupedByDate.entries(),
-    )
-      .sort(([dateA], [dateB]) =>
-        dateA.localeCompare(dateB),
-      )
-      .slice(0, days)
-      .map(([date, items]) => ({
-        date,
-        items,
-      }));
 
     if (forecasts.length === 0) {
       return respond(

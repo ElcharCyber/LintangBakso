@@ -1,4 +1,3 @@
-﻿
 'use client';
 
 import {
@@ -16,7 +15,7 @@ interface PaymentMethodChartProps {
   loading: boolean;
 }
 
-const colors = ['#0A6C44', '#EAB308', '#DC2626'];
+const colors = ['#0A6C44', '#0D9488', '#EA580C', '#64748B'];
 
 export default function PaymentMethodChart({
   data,
@@ -39,11 +38,7 @@ export default function PaymentMethodChart({
     }))
     .sort((a, b) => b.value - a.value);
 
-  const total = methodData.reduce(
-    (sum, item) => sum + item.value,
-    0,
-  );
-
+  const total = methodData.reduce((sum, item) => sum + item.value, 0);
   const hasData = total > 0;
 
   return (
@@ -53,73 +48,67 @@ export default function PaymentMethodChart({
           <h2 className="dashboard-card-title payment-chart-title">
             Metode Pembayaran
           </h2>
-          <p className="dashboard-description payment-chart-description">
-            Distribusi transaksi berdasarkan pembayaran
-          </p>
-        </div>
-
-        <span className="dashboard-badge">
-          {loading ? 'Memuat Data' : hasData ? 'Data Aktual' : 'Belum Ada Data'}
-        </span>
-      </div>
-
-      <div className="category-chart-plot">
-        {hasData ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={methodData}
-                dataKey="value"
-                nameKey="name"
-                innerRadius={65}
-                outerRadius={95}
-                paddingAngle={3}
-              >
-                {methodData.map((item) => (
-                  <Cell key={item.name} fill={item.color} />
-                ))}
-              </Pie>
-
-              <Tooltip
-                formatter={(value) => [
-                  `${Number(value).toLocaleString('id-ID')} transaksi`,
-                  'Jumlah',
-                ]}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="dashboard-empty">
-            {loading ? 'Memuat data pembayaran...' : 'Data pembayaran belum tersedia.'}
-          </div>
-        )}
-
-        <div className="category-chart-center">
-          <span className="category-chart-center-label">
-            Total Transaksi
-          </span>
-          <span className="payment-chart-center-value">
-            {hasData ? total.toLocaleString('id-ID') : '—'}
-          </span>
         </div>
       </div>
 
-      <div className="category-chart-legend">
-        {methodData.map((item) => (
-          <div key={item.name} className="category-chart-legend-row">
-            <div className="category-chart-legend-label">
-              <span
-                className="category-chart-legend-dot"
-                style={{ backgroundColor: item.color }}
-              />
-              <span className="dashboard-chart-label">{item.name}</span>
-            </div>
-            <span className="payment-chart-legend-value">
-              {item.value.toLocaleString('id-ID')}
-            </span>
+      {hasData ? (
+        <div className="donut-inline-body">
+          <div className="donut-inline-plot donut-inline-plot--sm">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={methodData}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={32}
+                  outerRadius={48}
+                  paddingAngle={2}
+                >
+                  {methodData.map((item) => (
+                    <Cell key={item.name} fill={item.color} />
+                  ))}
+                </Pie>
+
+                <Tooltip
+                  formatter={(value) => [
+                    `${Number(value).toLocaleString('id-ID')} transaksi`,
+                    'Jumlah',
+                  ]}
+                  contentStyle={{
+                    fontSize: 12.5,
+                    borderRadius: 8,
+                    border: '1px solid #E2E8F0',
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
           </div>
-        ))}
-      </div>
+
+          <div className="donut-inline-legend">
+            {methodData.map((item) => {
+              const pct = ((item.value / total) * 100).toFixed(1);
+              return (
+                <div key={item.name} className="donut-inline-legend-row">
+                  <div className="category-chart-legend-label">
+                    <span
+                      className="category-chart-legend-dot"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="dashboard-chart-label">{item.name}</span>
+                  </div>
+                  <span className="payment-chart-legend-value">{pct}%</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="dashboard-empty">
+          {loading
+            ? 'Memuat data pembayaran...'
+            : 'Data pembayaran belum tersedia.'}
+        </div>
+      )}
     </section>
   );
 }

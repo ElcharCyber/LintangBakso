@@ -11,6 +11,7 @@ import {
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 import StatCard from '@/components/shared/StatCard';
 import SmartShoppingSection from '@/components/dashboard/SmartShoppingSection';
 
@@ -82,7 +83,7 @@ export default function StaffDashboard({
   user,
   preview,
 }: StaffDashboardProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
 
   const { items, loading, error, saving, reload, saveStock } = useInventory(preview?.inventory);
 
@@ -187,13 +188,14 @@ export default function StaffDashboard({
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        userRole={user?.role ?? 'kitchen_staff'}
       />
 
       <main className="owner-dashboard-main">
         <Header
           title="Ringkasan Stok"
           description="Pantau dan isi stok bahan hari ini."
-          onMenuClick={() => setSidebarOpen((prev) => !prev)}
+          onMenuClick={toggleSidebar}
           user={user}
         />
 
@@ -214,36 +216,36 @@ export default function StaffDashboard({
           <div className="staff-dashboard-stats">
             <StatCard
               title="Stok Kritis"
-              value={loading ? 'ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦' : `${criticalItems.length} Bahan`}
+              value={loading ? '…' : `${criticalItems.length} Bahan`}
               description={
                 loading ? undefined : `${emptyCount} habis, ${lowCount} menipis`
               }
-              icon={<AlertTriangle size={22} />}
+              icon={<AlertTriangle size={18} />}
             />
 
             <StatCard
               title="Stok Terisi Hari Ini"
-              value={loading ? 'ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦' : `${filledToday} dari ${items.length}`}
+              value={loading ? '…' : `${filledToday} dari ${items.length}`}
               description="Bahan yang sudah dicatat"
-              icon={<ClipboardCheck size={22} />}
+              icon={<ClipboardCheck size={18} />}
             />
 
             <StatCard
               title="Estimasi Belanja"
-              value={shopping ? currency.format(shopping.totalEstimatedCost) : 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“'}
+              value={shopping ? currency.format(shopping.totalEstimatedCost) : '—'}
               description={
                 shopping ? `Untuk ${shopping.items.length} item` : undefined
               }
-              icon={<ShoppingBasket size={22} />}
+              icon={<ShoppingBasket size={18} />}
             />
 
             <StatCard
               title="Belum Dibeli"
-              value={shopping ? `${unpurchasedCount} Item` : 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“'}
+              value={shopping ? `${unpurchasedCount} Item` : '—'}
               description={
                 shopping ? `Dari ${shopping.items.length} item` : undefined
               }
-              icon={<ShoppingCart size={22} />}
+              icon={<ShoppingCart size={18} />}
             />
           </div>
 
@@ -282,7 +284,7 @@ export default function StaffDashboard({
                       }}
                       disabled={loading || items.length === 0}
                     >
-                      <option value="">Pilih bahanÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</option>
+                      <option value="">Pilih bahan…</option>
                       {items.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.name}
@@ -307,7 +309,7 @@ export default function StaffDashboard({
                       type="text"
                       inputMode="decimal"
                       className="staff-form-input"
-                      placeholder="Masukkan jumlahÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦"
+                      placeholder="Masukkan jumlah…"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       autoComplete="off"
@@ -331,7 +333,7 @@ export default function StaffDashboard({
                     className="profile-button-primary"
                     disabled={saving || loading}
                   >
-                    {saving ? 'MenyimpanÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦' : 'Simpan Data'}
+                    {saving ? 'Menyimpan…' : 'Simpan Data'}
                   </button>
                 </form>
 
@@ -351,7 +353,7 @@ export default function StaffDashboard({
             <h2>Bahan yang Perlu Diperhatikan</h2>
 
             {loading ? (
-              <p className="staff-form-hint">Memuat data stokÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦</p>
+              <p className="staff-form-hint">Memuat data stok…</p>
             ) : criticalItems.length === 0 ? (
               <p className="staff-form-hint">
                 Semua bahan berstatus aman.

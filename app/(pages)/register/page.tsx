@@ -24,20 +24,67 @@ export default function RegisterPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading) return;
+
     setMessage("");
+    setSuccessMessage("");
+
+    if (!secretCode.trim()) {
+      setMessage("Kode rahasia Owner wajib diisi.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setMessage("Password minimal 8 karakter.");
+      return;
+    }
 
     if (password !== confirmPassword) {
       setMessage("Konfirmasi password tidak sesuai.");
       return;
     }
 
-    setMessage(
-      "Tampilan registrasi siap. Proses pembuatan akun menunggu integrasi Backend."
-    );
+    try {
+      setLoading(true);
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          secretCode: secretCode.trim(),
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.message || "Gagal mendaftarkan akun Owner."
+        );
+      }
+
+      setSuccessMessage(
+        result.message || "Akun Owner berhasil dibuat. Silakan login."
+      );
+      setName("");
+      setEmail("");
+      setPassword("");
+      setConfirmPassword("");
+      setSecretCode("");
+    } catch (err) {
+      setMessage(
+        err instanceof Error ? err.message : "Gagal mendaftarkan akun Owner."
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -50,7 +97,7 @@ export default function RegisterPage() {
         <div className="login-hero-content">
           <div className="login-brand">
             <Image
-              src="/logo-lintang.png"
+              src="/logo-lintang.jpg"
               alt="Logo Bakso Lintang"
               width={100}
               height={100}
@@ -110,7 +157,7 @@ export default function RegisterPage() {
         <div className="login-card">
           <header className="login-header">
             <Image
-              src="/logo-lintang.png"
+              src="/logo-lintang.jpg"
               alt="Logo Bakso Lintang"
               width={100}
               height={100}
@@ -248,16 +295,23 @@ export default function RegisterPage() {
             </div>
 
             {message && (
-              <p className="login-error" role="status">
+              <p className="login-error" role="alert">
                 {message}
+              </p>
+            )}
+
+            {successMessage && (
+              <p className="inventory-message success" role="status">
+                {successMessage}
               </p>
             )}
 
             <button
               type="submit"
               className="login-submit"
+              disabled={loading}
             >
-              Daftar sebagai Owner
+              {loading ? "Memproses..." : "Daftar sebagai Owner"}
               <ArrowRight size={20} />
             </button>
           </form>

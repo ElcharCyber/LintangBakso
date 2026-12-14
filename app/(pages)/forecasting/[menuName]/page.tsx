@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 
 import Header from '@/components/layout/header';
 import Sidebar from '@/components/layout/sidebar';
+import { useSidebar } from '@/hooks/use-sidebar';
 
 import { getForecasting } from '@/lib/services/forecasting.service';
 import { getSales } from '@/lib/services/sales.service';
@@ -49,7 +50,7 @@ function ForecastMenuDetailPageContent() {
   const menuName = decodeURIComponent(params.menuName ?? '');
   const normalizedMenuName = normalizeMenuName(menuName);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [forecastData, setForecastData] =
     useState<ForecastingData | null>(null);
   const [salesData, setSalesData] = useState<SalesData | null>(null);
@@ -186,8 +187,6 @@ function ForecastMenuDetailPageContent() {
     [forecastQuantity, ingredients],
   );
 
-  const modelUsed = forecastData?.modelUsed || 'Tidak tersedia';
-
   return (
     <div className="owner-dashboard">
       <Sidebar
@@ -200,7 +199,7 @@ function ForecastMenuDetailPageContent() {
           title="Rincian Menu"
           description="Detail proyeksi permintaan dan omzet menu."
           onBack={() => router.push('/forecasting')}
-          onMenuClick={() => setSidebarOpen((previous) => !previous)}
+          onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content forecast-page-content">
@@ -235,11 +234,6 @@ function ForecastMenuDetailPageContent() {
             ) : (
               <>
                 <div className="forecast-detail-summary">
-                  <article>
-                    <span>Model digunakan</span>
-                    <strong>{modelUsed}</strong>
-                  </article>
-
                   <article>
                     <span>Proyeksi porsi 7 hari</span>
                     <strong>

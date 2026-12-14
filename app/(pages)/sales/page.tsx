@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import Link from 'next/link';
@@ -16,12 +16,12 @@ import {
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
-import PageHeader from '@/components/shared/PageHeader';
-import StatCard from '@/components/shared/StatCard';
+import { useSidebar } from '@/hooks/use-sidebar';
 import SalesUpload from '@/components/sales/SalesUpload';
 import SalesAnalytics from '@/components/sales/SalesAnalytics';
 import DashboardFilters, {
   type DashboardPeriod,
+  type SalesChannelFilter,
 } from '@/components/dashboard/DashboardFilters';
 
 import { getSales } from '@/lib/services/sales.service';
@@ -53,15 +53,30 @@ function getJakartaDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function matchesSalesChannel(
+  rawChannel: string | null | undefined,
+  filter: SalesChannelFilter,
+): boolean {
+  if (!filter) return true;
+  const normalized = (rawChannel ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (filter === 'dine_in') {
+    return normalized.includes('dinein') || normalized === 'dine';
+  }
+  if (filter === 'take_away') {
+    return (
+      normalized.includes('takeaway') ||
+      normalized.includes('bungkus') ||
+      normalized.includes('pickup')
+    );
+  }
+  return true;
+}
+
 function getDateRange(
   period: DashboardPeriod,
   customStartDate: string,
   customEndDate: string,
 ) {
-  const today = getJakartaDate(new Date());
-
-  if (period === 'all') return {};
-
   if (period === 'custom') {
     if (!customStartDate || !customEndDate) return {};
 
@@ -71,64 +86,20 @@ function getDateRange(
     };
   }
 
-  if (period === '7days') return {};
-
-  if (period === '30days') {
-    const start = new Date(`${today}T12:00:00+07:00`);
-    start.setDate(start.getDate() - 29);
-
-    return {
-      startDate: getJakartaDate(start),
-      endDate: today,
-    };
-  }
-
-  if (period === 'previous-month') {
-    const target = new Date(`${today}T12:00:00+07:00`);
-    target.setDate(1);
-    target.setMonth(target.getMonth() - 2);
-
-    const lastDay = new Date(
-      target.getFullYear(),
-      target.getMonth() + 1,
-      0,
-    );
-
-    return {
-      startDate: getJakartaDate(target),
-      endDate: getJakartaDate(lastDay),
-    };
-  }
-
-  const currentYear = Number(today.slice(0, 4));
-  const quarters: Record<string, [number, number]> = {
-    q1: [1, 3],
-    q2: [4, 6],
-    q3: [7, 9],
-  };
-  const quarter = quarters[period];
-
-  if (quarter) {
-    const [startMonth, endMonth] = quarter;
-    const lastDay = new Date(currentYear, endMonth, 0);
-
-    return {
-      startDate: `${currentYear}-${String(startMonth).padStart(2, '0')}-01`,
-      endDate: getJakartaDate(lastDay),
-    };
-  }
-
   return {};
 }
 
 export default function SalesPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [salesData, setSalesData] = useState<SalesData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadMessage, setLoadMessage] = useState('');
   const [menuSearch, setMenuSearch] = useState('');
   const [selectedPeriod, setSelectedPeriod] =
-    useState<DashboardPeriod>('all');
+    useState<DashboardPeriod>('30days');
+  const [selectedChannel, setSelectedChannel] =
+    useState<SalesChannelFilter>('');
+  const [selectedPayment, setSelectedPayment] = useState('');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [uploadSuccess, setUploadSuccess] =
@@ -195,14 +166,38 @@ export default function SalesPage() {
 
   const searchedSales = useMemo(() => {
     const keyword = menuSearch.trim().toLowerCase();
+    const paymentKey = selectedPayment.trim().toLowerCase();
     const sales = salesData?.sales ?? [];
 
-    if (!keyword) return sales;
+    return sales.filter((sale) => {
+      if (keyword && !sale.menuName.toLowerCase().includes(keyword)) {
+        return false;
+      }
+      if (!matchesSalesChannel(sale.salesChannel, selectedChannel)) {
+        return false;
+      }
+      if (
+        paymentKey &&
+        (sale.paymentMethod ?? '').trim().toLowerCase() !== paymentKey
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [salesData, menuSearch, selectedChannel, selectedPayment]);
 
-    return sales.filter((sale) =>
-      sale.menuName.toLowerCase().includes(keyword),
-    );
-  }, [salesData, menuSearch]);
+  const paymentMethods = useMemo(() => {
+    return Array.from(
+      new Set(
+        (salesData?.sales ?? [])
+          .map((sale) => sale.paymentMethod?.trim() ?? '')
+          .filter(
+            (m) =>
+              m.length > 0 && m.toLowerCase() !== 'tidak diketahui',
+          ),
+      ),
+    ).sort((a, b) => a.localeCompare(b, 'id-ID'));
+  }, [salesData]);
 
   const menuNames = useMemo(() => {
     return Array.from(
@@ -217,7 +212,7 @@ export default function SalesPage() {
 
     let filteredSales = searchedSales;
 
-    if (selectedPeriod === '7days') {
+    if (selectedPeriod === '7days' || selectedPeriod === '30days') {
       const latestDate = (salesData.sales ?? []).reduce(
         (latest, sale) =>
           sale.date > latest ? sale.date : latest,
@@ -226,7 +221,8 @@ export default function SalesPage() {
 
       if (latestDate) {
         const start = new Date(`${latestDate}T12:00:00+07:00`);
-        start.setDate(start.getDate() - 6);
+        const offsetDays = selectedPeriod === '7days' ? 6 : 29;
+        start.setDate(start.getDate() - offsetDays);
         const startDate = getJakartaDate(start);
 
         filteredSales = searchedSales.filter(
@@ -291,25 +287,85 @@ export default function SalesPage() {
 
       <main className="owner-dashboard-main">
         <Header
-          onMenuClick={() => setSidebarOpen((previous) => !previous)}
+          onMenuClick={toggleSidebar}
           title="Data Penjualan"
           description="Kelola dan unggah laporan penjualan Bakso Lintang"
         />
 
         <div className="owner-dashboard-content sales-page-content">
-          <PageHeader
-            title="Data Penjualan"
-            description="Unggah dan pantau data transaksi penjualan Bakso Lintang."
-            action={
+          {/* 1. Bagian Atas: Upload Laporan & Riwayat File */}
+          <div className="sales-upload-section-bar">
+            <div>
+              <h2 className="sales-section-heading">Unggah Laporan Kasir</h2>
+              <p className="sales-section-subheading">
+                Unggah file CSV atau Excel mentah dari aplikasi kasir untuk memperbarui data dan proyeksi otomatis.
+              </p>
+            </div>
+
+            <Link
+              href="/sales/history"
+              className="sales-history-button"
+            >
+              <Clock3 size={17} />
+              Riwayat Upload
+            </Link>
+          </div>
+
+          <SalesUpload onSuccess={handleUploadSuccess} />
+
+          {uploadSuccess && (
+            <div className="sales-upload-success" role="status">
+              <div>
+                <strong>CSV berhasil dimuat</strong>
+                <p>
+                  {uploadSuccess.fileName} ·{' '}
+                  {uploadSuccess.processedRows} baris diproses.
+                </p>
+              </div>
+
               <Link
-                href="/sales/history"
-                className="sales-history-button"
+                href={`/sales/history/${uploadSuccess.batchId}`}
+                className="sales-upload-success-button"
               >
-                <Clock3 size={18} />
-                Riwayat Upload
+                Lihat Rincian CSV
               </Link>
-            }
-          />
+            </div>
+          )}
+
+          {/* 2. Bagian Tengah: Filter & Strip Ringkasan Kompak */}
+          <div className="sales-records-divider">
+            <div>
+              <h2 className="sales-section-heading">Rincian Data Penjualan</h2>
+              <p className="sales-section-subheading">
+                Filter transaksi berdasarkan nama menu atau rentang tanggal.
+              </p>
+            </div>
+
+            <div className="sales-compact-summary" aria-label="Ringkasan hasil filter">
+              <span className="sales-compact-chip">
+                <Coins size={15} />
+                Omzet:{' '}
+                <strong>
+                  {filteredSalesData
+                    ? formatRupiah(filteredSalesData.summary.totalRevenue)
+                    : loading
+                      ? 'Memuat...'
+                      : '—'}
+                </strong>
+              </span>
+              <span className="sales-compact-chip">
+                <ShoppingBasket size={15} />
+                Terjual:{' '}
+                <strong>
+                  {filteredSalesData
+                    ? `${filteredSalesData.summary.totalPortions.toLocaleString('id-ID')} porsi`
+                    : loading
+                      ? 'Memuat...'
+                      : '—'}
+                </strong>
+              </span>
+            </div>
+          </div>
 
           <DashboardFilters
             menuSearch={menuSearch}
@@ -325,40 +381,12 @@ export default function SalesPage() {
             onCustomEndDateChange={
               handleCustomEndDateChange
             }
+            selectedChannel={selectedChannel}
+            onChannelChange={setSelectedChannel}
+            selectedPayment={selectedPayment}
+            onPaymentChange={setSelectedPayment}
+            paymentMethods={paymentMethods}
           />
-
-          <div className="sales-summary-grid sales-page-stat-grid">
-            <StatCard
-              title="Total Pendapatan"
-              value={
-                filteredSalesData
-                  ? formatRupiah(
-                      filteredSalesData.summary.totalRevenue,
-                    )
-                  : loading
-                    ? 'Memuat...'
-                    : '—'
-              }
-              description="Total pendapatan penjualan"
-              icon={<Coins size={22} />}
-            />
-
-            <StatCard
-              title="Total Porsi Terjual"
-              value={
-                filteredSalesData
-                  ? filteredSalesData.summary.totalPortions.toLocaleString(
-                      'id-ID',
-                    )
-                  : loading
-                    ? 'Memuat...'
-                    : '—'
-              }
-              description="Jumlah seluruh porsi terjual"
-              icon={<ShoppingBasket size={22} />}
-            />
-
-          </div>
 
           {loadMessage && (
             <div className="sales-data-notice" role="alert">
@@ -392,31 +420,11 @@ export default function SalesPage() {
             </div>
           )}
 
+          {/* 3. Bagian Bawah: Analitik & Tabel Rincian Penjualan */}
           <SalesAnalytics
             data={filteredSalesData}
             loading={loading}
           />
-
-          <SalesUpload onSuccess={handleUploadSuccess} />
-
-          {uploadSuccess && (
-            <div className="sales-upload-success" role="status">
-              <div>
-                <strong>CSV berhasil dimuat</strong>
-                <p>
-                  {uploadSuccess.fileName} ·{' '}
-                  {uploadSuccess.processedRows} baris diproses.
-                </p>
-              </div>
-
-              <Link
-                href={`/sales/history/${uploadSuccess.batchId}`}
-                className="sales-upload-success-button"
-              >
-                Lihat Rincian CSV
-              </Link>
-            </div>
-          )}
         </div>
       </main>
     </div>

@@ -257,10 +257,20 @@ function extractVisitHour(
 
   const trimmedTime = rawTime.trim();
   if (trimmedTime) {
-    const timeMatch = /(\d{1,2})[:.]\d{2}/.exec(trimmedTime);
+    // Excel time serial fraction (0 <= n < 1, mis. 0.520833 => jam 12)
+    if (/^0?\.\d+$/.test(trimmedTime)) {
+      const frac = Number(trimmedTime);
+      if (Number.isFinite(frac) && frac >= 0 && frac < 1) {
+        return Math.min(23, Math.floor(frac * 24));
+      }
+    }
+    const timeMatch = /(\d{1,2})[:.]\d{2}(?::\d{2})?\s*(am|pm)?/i.exec(trimmedTime);
     if (timeMatch) {
-      const parsed = parseHourNumber(timeMatch[1]);
-      if (parsed !== -1) return parsed;
+      let hour = Number.parseInt(timeMatch[1], 10);
+      const meridiem = timeMatch[2]?.toLowerCase();
+      if (meridiem === 'pm' && hour >= 1 && hour <= 11) hour += 12;
+      if (meridiem === 'am' && hour === 12) hour = 0;
+      if (Number.isInteger(hour) && hour >= 0 && hour <= 23) return hour;
     }
     if (/^\d{1,2}$/.test(trimmedTime)) {
       const parsed = parseHourNumber(trimmedTime);
@@ -331,9 +341,10 @@ function createMenuCode(menuName: string): string {
   return `AUTO-${hash}`;
 }
 
-function detectCsvDelimiter(firstLine: string): ',' | ';' {
+function detectCsvDelimiter(firstLine: string): ',' | ';' | '\t' {
   let commaCount = 0;
   let semicolonCount = 0;
+  let tabCount = 0;
   let inQuotes = false;
 
   for (let i = 0; i < firstLine.length; i += 1) {
@@ -347,9 +358,11 @@ function detectCsvDelimiter(firstLine: string): ',' | ';' {
     } else if (!inQuotes) {
       if (ch === ',') commaCount += 1;
       else if (ch === ';') semicolonCount += 1;
+      else if (ch === '\t') tabCount += 1;
     }
   }
 
+  if (tabCount > commaCount && tabCount > semicolonCount) return '\t';
   return semicolonCount > commaCount ? ';' : ',';
 }
 
@@ -725,8 +738,12 @@ function parseNumericValue(raw: string): number {
 
   if (!cleaned) return Number.NaN;
 
-  // Format angka ribuan Indonesia (mis. 1.300.000) atau US (mis. 1,300,000)
-  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+  // Format angka ribuan dengan desimal: US (1,300,000.00) atau ID (1.300.000,00)
+  if (/^\d{1,3}(,\d{3})+\.\d+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/,/g, '');
+  } else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
     cleaned = cleaned.replace(/\./g, '');
   } else if (/^\d{1,3}(,\d{3})+$/.test(cleaned)) {
     cleaned = cleaned.replace(/,/g, '');
@@ -751,18 +768,73 @@ function parseRefundReason(raw: string): string | null {
   return trimmed;
 }
 
+const MONTH_NAME_MAP: Record<string, string> = {
+  jan: '01', january: '01', januari: '01',
+  feb: '02', february: '02', februari: '02',
+  mar: '03', march: '03', maret: '03',
+  apr: '04', april: '04',
+  may: '05', mei: '05',
+  jun: '06', june: '06', juni: '06',
+  jul: '07', july: '07', juli: '07',
+  aug: '08', august: '08', agu: '08', agustus: '08',
+  sep: '09', sept: '09', september: '09',
+  oct: '10', october: '10', okt: '10', oktober: '10',
+  nov: '11', november: '11',
+  dec: '12', december: '12', des: '12', desember: '12',
+};
+
+function excelSerialToIsoDate(serial: number): string | null {
+  if (!Number.isFinite(serial) || serial < 20000 || serial > 80000) return null;
+  const utcMs = Date.UTC(1899, 11, 30) + Math.floor(serial) * 86_400_000;
+  const date = new Date(utcMs);
+  if (Number.isNaN(date.getTime())) return null;
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function extractIsoDate(rawValue: string): string {
   const trimmed = rawValue.trim();
 
-  // YYYY-MM-DD (boleh diikuti jam)
-  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$/.exec(trimmed);
-  if (iso) return iso[1];
+  // Excel serial date (mis. 46306 atau 46306.52 dari export XLSX Moka)
+  if (/^\d{5}(?:\.\d+)?$/.test(trimmed)) {
+    const converted = excelSerialToIsoDate(Number(trimmed));
+    if (converted) return converted;
+  }
 
-  // DD-MM-YYYY atau DD/MM/YYYY (boleh diikuti jam), dikonversi ke YYYY-MM-DD
-  const dmy = /^(\d{1,2})([-/])(\d{1,2})\2(\d{4})(?:[T\s].*)?$/.exec(trimmed);
+  // YYYY-MM-DD atau YYYY/MM/DD (boleh diikuti jam)
+  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/.exec(trimmed);
+  if (iso) {
+    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+  }
+
+  // DD-MM-YYYY atau DD/MM/YYYY (boleh diikuti jam)
+  const dmy = /^(\d{1,2})([-/])(\d{1,2})\2(\d{2,4})(?:[T\s].*)?$/.exec(trimmed);
   if (dmy) {
-    const [, day, , month, year] = dmy;
+    const [, day, , month, rawYear] = dmy;
+    const year = rawYear.length === 2 ? `20${rawYear}` : rawYear;
     return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+
+  // DD Mon YYYY / DD-Mon-YYYY (mis. "11 Oct 2026" atau "11-Oct-2026" dari Moka POS)
+  const dMonY = /^(\d{1,2})[\s-]+([a-zA-Z]+)[\s,-]+(\d{2,4})(?:[T\s].*)?$/.exec(trimmed);
+  if (dMonY) {
+    const month = MONTH_NAME_MAP[dMonY[2].toLowerCase()];
+    if (month) {
+      const year = dMonY[3].length === 2 ? `20${dMonY[3]}` : dMonY[3];
+      return `${year}-${month}-${dMonY[1].padStart(2, '0')}`;
+    }
+  }
+
+  // Mon DD, YYYY (mis. "Oct 11, 2026")
+  const monDY = /^([a-zA-Z]+)[\s-]+(\d{1,2})[\s,]+(\d{2,4})(?:[T\s].*)?$/.exec(trimmed);
+  if (monDY) {
+    const month = MONTH_NAME_MAP[monDY[1].toLowerCase()];
+    if (month) {
+      const year = monDY[3].length === 2 ? `20${monDY[3]}` : monDY[3];
+      return `${year}-${month}-${monDY[2].padStart(2, '0')}`;
+    }
   }
 
   return trimmed;
@@ -857,10 +929,19 @@ export async function processSalesUpload({
     ]);
   }
 
-  // 3. Deteksi otomatis apakah baris pertama adalah header atau langsung data transaksi (headerless)
-  const hasHeader = looksLikeHeaderRow(rawRows[0]);
-  const headerRow = hasHeader ? rawRows[0].map(normalizeHeader) : [];
-  const dataRows = hasHeader ? rawRows.slice(1) : rawRows;
+  // 3. Deteksi otomatis baris header (scan hingga 15 baris awal untuk format raw POS yang punya baris judul/metadata)
+  const maxHeaderScan = Math.min(rawRows.length, 15);
+  let headerRowIndex = -1;
+  for (let idx = 0; idx < maxHeaderScan; idx += 1) {
+    if (looksLikeHeaderRow(rawRows[idx])) {
+      headerRowIndex = idx;
+      break;
+    }
+  }
+
+  const hasHeader = headerRowIndex !== -1;
+  const headerRow = hasHeader ? rawRows[headerRowIndex].map(normalizeHeader) : [];
+  const dataRows = hasHeader ? rawRows.slice(headerRowIndex + 1) : rawRows;
 
   if (dataRows.length === 0) {
     const emptyMsg =
@@ -1219,6 +1300,9 @@ export async function processSalesUpload({
       resolvedMenu.id,
       entry.status,
       normalizedReason,
+      entry.payment_method,
+      entry.sales_channel,
+      String(entry.visit_hour),
     ].join('::');
 
     const existing = aggregatedSales.get(key);
@@ -1313,6 +1397,14 @@ const salesInsertPayload: Database['public']['Tables']['daily_sales']['Insert'][
       revenue: item.revenue,
       status: item.status,
       refund_reason: item.refund_reason,
+      payment_method: item.payment_method,
+      sales_channel: item.sales_channel,
+      visit_hour:
+        Number.isInteger(item.visit_hour) &&
+        item.visit_hour >= 0 &&
+        item.visit_hour <= 23
+          ? item.visit_hour
+          : null,
     }));
 
   const { error: salesInsertError } = await supabase
@@ -1335,10 +1427,27 @@ const salesInsertPayload: Database['public']['Tables']['daily_sales']['Insert'][
     );
   }
 
-  const maxSaleDate = validRows.reduce(
+  const uploadedMaxSaleDate = validRows.reduce(
     (latest, item) => (item.sale_date > latest ? item.sale_date : latest),
     validRows[0]?.sale_date ?? reportDate,
   );
+
+  // Gunakan tanggal penjualan aktual paling baru di seluruh database (bukan hanya file yang baru di-upload)
+  // agar upload data bulan/minggu lama tidak menimpa forecast terbaru dengan tanggal di masa lalu.
+  const { data: latestDbSale } = await supabase
+    .from('daily_sales')
+    .select('sale_date')
+    .eq('status', 'sale')
+    .order('sale_date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const dbMaxSaleDate = latestDbSale?.sale_date?.slice(0, 10) ?? '';
+  const maxSaleDate =
+    dbMaxSaleDate && dbMaxSaleDate > uploadedMaxSaleDate
+      ? dbMaxSaleDate
+      : uploadedMaxSaleDate;
+
   const [y, m, d] = maxSaleDate.split('-').map(Number);
   const nextUtc = new Date(Date.UTC(y, m - 1, d + 1));
   const targetForecastDate = nextUtc.toISOString().slice(0, 10);

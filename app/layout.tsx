@@ -1,18 +1,22 @@
-
 import type { Metadata } from "next";
-import { Nunito } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
-const nunito = Nunito({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-nunito",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Bakso Lintang",
-  description: "Dashboard Smart Purchasing dan Forecasting",
+  title: "Bakso Lintang — Inventory Forecasting",
+  description: "Dashboard Smart Purchasing, Inventory, dan Forecasting Bakso Lintang",
+  icons: {
+    icon: "/logo-lintang.jpg",
+    apple: "/logo-lintang.jpg",
+  },
 };
 
 export default function RootLayout({
@@ -21,8 +25,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className={nunito.className}>
+    <html lang="id" className={plusJakartaSans.variable}>
+      <body className={plusJakartaSans.className}>
         <TooltipProvider>
           {children}
         </TooltipProvider>

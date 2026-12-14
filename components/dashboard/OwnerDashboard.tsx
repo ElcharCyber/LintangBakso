@@ -1,14 +1,16 @@
-﻿'use client';
+'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { BarChart3, CalendarDays, RefreshCw, TrendingUp } from 'lucide-react';
 import PageHeader from '@/components/shared/PageHeader';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 
 import DashboardFilters, {
   type DashboardPeriod,
+  type SalesChannelFilter,
 } from '@/components/dashboard/DashboardFilters';
 
 import SalesSummary from '@/components/dashboard/SalesSummary';
@@ -48,81 +50,36 @@ function getJakartaDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function matchesSalesChannel(
+  rawChannel: string | null | undefined,
+  filter: SalesChannelFilter,
+): boolean {
+  if (!filter) return true;
+  const normalized = (rawChannel ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (filter === 'dine_in') {
+    return normalized.includes('dinein') || normalized === 'dine';
+  }
+  if (filter === 'take_away') {
+    return (
+      normalized.includes('takeaway') ||
+      normalized.includes('bungkus') ||
+      normalized.includes('pickup')
+    );
+  }
+  return true;
+}
+
 function getDateRange(
   period: DashboardPeriod,
   customStartDate: string,
   customEndDate: string,
 ) {
-  const today = getJakartaDate(new Date());
-  const currentYear = Number(today.slice(0, 4));
-
-  if (period === 'all') {
-    return {};
-  }
-
   if (period === 'custom') {
     if (!customStartDate || !customEndDate) return {};
 
     return {
       startDate: customStartDate,
       endDate: customEndDate,
-    };
-  }
-
-  if (period === '7days' || period === '30days') {
-    if (period === '7days') {
-      // Tujuh hari dihitung dari tanggal penjualan terbaru
-      // karena data historis mungkin belum sampai hari ini.
-      return {};
-    }
-
-    const start = new Date(`${today}T12:00:00+07:00`);
-
-    start.setDate(start.getDate() - 29);
-
-    return {
-      startDate: getJakartaDate(start),
-      endDate: today,
-    };
-  }
-
-  if (period === 'previous-month') {
-    const target = new Date(`${today}T12:00:00+07:00`);
-
-    target.setDate(1);
-    target.setMonth(target.getMonth() - 2);
-
-    const startDate = getJakartaDate(target);
-    const lastDay = new Date(
-      target.getFullYear(),
-      target.getMonth() + 1,
-      0,
-    );
-
-    return {
-      startDate,
-      endDate: getJakartaDate(lastDay),
-    };
-  }
-
-  const quarters: Record<string, [number, number]> = {
-    q1: [1, 3],
-    q2: [4, 6],
-    q3: [7, 9],
-  };
-
-  const quarter = quarters[period];
-
-  if (quarter) {
-    const [startMonth, endMonth] = quarter;
-
-    const startDate = `${currentYear}-${String(startMonth).padStart(2, '0')}-01`;
-    const lastDay = new Date(currentYear, endMonth, 0);
-    const endDate = getJakartaDate(lastDay);
-
-    return {
-      startDate,
-      endDate,
     };
   }
 
@@ -161,12 +118,15 @@ function formatDateLabel(date: string): string {
 }
 
 export default function OwnerDashboard() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
 
   const [selectedPeriod, setSelectedPeriod] =
-    useState<DashboardPeriod>('all');
+    useState<DashboardPeriod>('30days');
 
   const [menuSearch, setMenuSearch] = useState('');
+  const [selectedChannel, setSelectedChannel] =
+    useState<SalesChannelFilter>('');
+  const [selectedPayment, setSelectedPayment] = useState('');
 
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
@@ -503,13 +463,37 @@ export default function OwnerDashboard() {
   const searchedSales = useMemo(() => {
     const sales = salesData?.sales ?? [];
     const keyword = menuSearch.trim().toLowerCase();
+    const paymentKey = selectedPayment.trim().toLowerCase();
 
-    if (!keyword) return sales;
+    return sales.filter((sale) => {
+      if (keyword && !sale.menuName.toLowerCase().includes(keyword)) {
+        return false;
+      }
+      if (!matchesSalesChannel(sale.salesChannel, selectedChannel)) {
+        return false;
+      }
+      if (
+        paymentKey &&
+        (sale.paymentMethod ?? '').trim().toLowerCase() !== paymentKey
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [salesData, menuSearch, selectedChannel, selectedPayment]);
 
-    return sales.filter((sale) =>
-      sale.menuName.toLowerCase().includes(keyword),
-    );
-  }, [salesData, menuSearch]);
+  const paymentMethods = useMemo(() => {
+    return Array.from(
+      new Set(
+        (salesData?.sales ?? [])
+          .map((sale) => sale.paymentMethod?.trim() ?? '')
+          .filter(
+            (m) =>
+              m.length > 0 && m.toLowerCase() !== 'tidak diketahui',
+          ),
+      ),
+    ).sort((a, b) => a.localeCompare(b, 'id-ID'));
+  }, [salesData]);
 
   const menuNames = useMemo(() => {
     return Array.from(
@@ -547,23 +531,23 @@ export default function OwnerDashboard() {
     return dates[dates.length - 1] ?? '';
   }, [trendsData]);
 
-  // Rentang 7 hari memakai tanggal penjualan terbaru sebagai acuan.
+  // Rentang 7 hari & 1 bulan memakai tanggal penjualan terbaru sebagai acuan.
   const filteredSalesData = useMemo<SalesData | null>(() => {
     if (!salesData) return null;
 
     let filteredSales = searchedSales;
 
-    if (selectedPeriod === '7days' && latestSalesDate) {
-      const endDate = new Date(
-        `${latestSalesDate}T12:00:00+07:00`,
-      );
-
-      endDate.setDate(endDate.getDate() - 6);
+    if (
+      (selectedPeriod === '7days' || selectedPeriod === '30days') &&
+      latestSalesDate
+    ) {
+      const endDate = new Date(`${latestSalesDate}T12:00:00+07:00`);
+      const offsetDays = selectedPeriod === '7days' ? 6 : 29;
+      endDate.setDate(endDate.getDate() - offsetDays);
       const startDate = getJakartaDate(endDate);
 
       filteredSales = searchedSales.filter(
-        (sale) =>
-          sale.date >= startDate && sale.date <= latestSalesDate,
+        (sale) => sale.date >= startDate && sale.date <= latestSalesDate,
       );
     }
 
@@ -614,7 +598,7 @@ export default function OwnerDashboard() {
         <Header
           title="Dashboard Forecasting"
           description="Selamat datang kembali, Owner! Pantau penjualan dan proyeksi bisnis."
-          onMenuClick={() => setSidebarOpen((prev) => !prev)}
+          onMenuClick={toggleSidebar}
         />
         <div className="owner-dashboard-content">
           {/* Kontrol Dashboard */}
@@ -647,45 +631,64 @@ export default function OwnerDashboard() {
             customEndDate={customEndDate}
             onCustomStartDateChange={handleCustomStartDateChange}
             onCustomEndDateChange={handleCustomEndDateChange}
+            selectedChannel={selectedChannel}
+            onChannelChange={setSelectedChannel}
+            selectedPayment={selectedPayment}
+            onPaymentChange={setSelectedPayment}
+            paymentMethods={paymentMethods}
           />
 
           <div className="dashboard-api-meta">
-            <p className="dashboard-api-meta-title">
-              <span className="dashboard-api-meta-dot" />
-              Status Data & Periode
-            </p>
-
             <div className="dashboard-api-meta-list">
-              <div className="dashboard-api-meta-item">
-                <strong>Penjualan terakhir</strong>
-                <span>
-                  {formatDateLabel(latestSalesDate)}
+              <div
+                className="dashboard-api-meta-item"
+                title={`Respons API: ${formatResponseTimestamp(salesTimestamp)}`}
+              >
+                <span className="dashboard-api-meta-icon">
+                  <CalendarDays size={15} />
                 </span>
-                <small>
-                  Data penjualan terakhir yang sudah diinput.
-                  Respons API: {formatResponseTimestamp(salesTimestamp)}
-                  {salesLoading ? ' (Memuat...)' : ''}
-                </small>
+                <div className="dashboard-api-meta-copy">
+                  <strong>
+                    Penjualan Terakhir: {formatDateLabel(latestSalesDate)}
+                  </strong>
+                  <small>
+                    Data terakhir{salesLoading ? ' · Memuat...' : ''}
+                  </small>
+                </div>
               </div>
 
-              <div className="dashboard-api-meta-item">
-                <strong>Proyeksi demand sampai</strong>
-                <span>{formatDateLabel(forecastEndDate)}</span>
-                <small>
-                  Batas tanggal hasil proyeksi permintaan.
-                  Respons API: {formatResponseTimestamp(forecastTimestamp)}
-                  {forecastLoading ? ' (Memuat...)' : ''}
-                </small>
+              <div
+                className="dashboard-api-meta-item"
+                title={`Respons API: ${formatResponseTimestamp(forecastTimestamp)}`}
+              >
+                <span className="dashboard-api-meta-icon">
+                  <TrendingUp size={15} />
+                </span>
+                <div className="dashboard-api-meta-copy">
+                  <strong>
+                    Proyeksi Demand: {formatDateLabel(forecastEndDate)}
+                  </strong>
+                  <small>
+                    Batas proyeksi{forecastLoading ? ' · Memuat...' : ''}
+                  </small>
+                </div>
               </div>
 
-              <div className="dashboard-api-meta-item">
-                <strong>Prediksi tren pasar sampai</strong>
-                <span>{formatDateLabel(latestTrendDate)}</span>
-                <small>
-                  Batas tanggal prediksi tren pasar terbaru.
-                  Respons API: {formatResponseTimestamp(trendsTimestamp)}
-                  {trendsLoading ? ' (Memuat...)' : ''}
-                </small>
+              <div
+                className="dashboard-api-meta-item"
+                title={`Respons API: ${formatResponseTimestamp(trendsTimestamp)}`}
+              >
+                <span className="dashboard-api-meta-icon">
+                  <BarChart3 size={15} />
+                </span>
+                <div className="dashboard-api-meta-copy">
+                  <strong>
+                    Prediksi Tren Pasar: {formatDateLabel(latestTrendDate)}
+                  </strong>
+                  <small>
+                    Batas prediksi{trendsLoading ? ' · Memuat...' : ''}
+                  </small>
+                </div>
               </div>
             </div>
           </div>
@@ -710,38 +713,27 @@ export default function OwnerDashboard() {
             loading={salesLoading}
           />
 
-          <div className="owner-dashboard-grid owner-dashboard-grid--three">
-            <div className="owner-dashboard-grid-item owner-dashboard-span-two">
-              <DailySalesChart
-                data={filteredSalesData}
-                loading={salesLoading}
-                period={selectedPeriod}
-              />
-            </div>
+          {/* Row 1: Analisis Penjualan + Kontribusi Kategori */}
+          <div className="owner-dashboard-grid owner-dashboard-grid--analytics">
+            <DailySalesChart
+              data={filteredSalesData}
+              loading={salesLoading}
+              period={selectedPeriod}
+            />
 
-            <div className="owner-dashboard-grid-item">
-              <AIExecutiveSummary
-                data={trendsData?.executiveSummary ?? null}
-                loading={trendsLoading}
-                error={trendsError}
-              />
-            </div>
-          </div>
-
-          <div className="owner-dashboard-grid owner-dashboard-grid--two">
             <CategorySalesChart
               data={filteredSalesData}
               loading={salesLoading}
             />
+          </div>
 
+          {/* Row 2: Metode Pembayaran + Saluran Penjualan + Jam Puncak */}
+          <div className="owner-dashboard-grid owner-dashboard-grid--three">
             <PaymentMethodChart
               data={filteredSalesData}
               loading={salesLoading}
             />
-          </div>
 
-          {/* Baris 2: Saluran Penjualan dan Jam Puncak Kunjungan */}
-          <div className="owner-dashboard-grid owner-dashboard-grid--two">
             <SalesChannelChart
               data={filteredSalesData}
               loading={salesLoading}
@@ -753,7 +745,8 @@ export default function OwnerDashboard() {
             />
           </div>
 
-          <div className="owner-dashboard-grid owner-dashboard-grid--two">
+          {/* Row 3: Smart Belanja + Proyeksi Hari Ini */}
+          <div className="owner-dashboard-grid owner-dashboard-grid--ops">
             <SmartShoppingSection />
 
             <MenuPreparationTable
@@ -763,26 +756,23 @@ export default function OwnerDashboard() {
             />
           </div>
 
-          <MenuForecastSection
-            data={forecastData}
-            isFallback={forecastFallback}
-            loading={forecastLoading}
-            error={forecastError}
-            onRetry={handleForecastRetry}
-            period={
-              selectedPeriod === '7days'
-                ? '7days'
-                : selectedPeriod === 'all' ||
-                    selectedPeriod === '30days' ||
-                    selectedPeriod === 'previous-month' ||
-                    selectedPeriod === 'q1' ||
-                    selectedPeriod === 'q2' ||
-                    selectedPeriod === 'q3' ||
-                    selectedPeriod === 'custom'
-                  ? 'month'
-                  : 'today'
-            }
-          />
+          {/* Row 4: Proyeksi 1 Bulan Terakhir + Ringkasan AI */}
+          <div className="owner-dashboard-grid owner-dashboard-grid--two">
+            <MenuForecastSection
+              data={forecastData}
+              isFallback={forecastFallback}
+              loading={forecastLoading}
+              error={forecastError}
+              onRetry={handleForecastRetry}
+              period={selectedPeriod === '7days' ? '7days' : 'month'}
+            />
+
+            <AIExecutiveSummary
+              data={trendsData?.executiveSummary ?? null}
+              loading={trendsLoading}
+              error={trendsError}
+            />
+          </div>
 
           <MarketTrendSection
             data={trendsData}

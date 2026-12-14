@@ -5,11 +5,11 @@ import Link from 'next/link';
 import {
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
-  RefreshCw,
   ShoppingBasket,
   Utensils,
-  TrendingUp,
 } from 'lucide-react';
 
 import type {
@@ -19,7 +19,6 @@ import type {
 } from '@/lib/types';
 
 import {
-  formatCurrency,
   formatNumber,
   formatDate,
 } from '@/lib/utils';
@@ -69,10 +68,10 @@ export default function ShoppingList({
   const [loadingItems, setLoadingItems] = useState<string[]>([]);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [activeTab, setActiveTab] = useState<ShoppingTab>('tomorrow');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'done'>('all');
+  const [showPrepRef, setShowPrepRef] = useState(false);
+  const [showInventoryRef, setShowInventoryRef] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [budgetInput, setBudgetInput] = useState(
-    String(data.totalEstimatedCost),
-  );
 
   // =========================================================
   // FORECASTING: RENCANA PERSIAPAN MENU 7 HARI
@@ -149,15 +148,6 @@ export default function ShoppingList({
     items.length > 0
       ? (purchasedCount / items.length) * 100
       : 0;
-
-  const budget = Number(budgetInput) || 0;
-  const budgetDifference = budget - data.totalEstimatedCost;
-
-  const underBudget =
-    budgetDifference > 0 ? budgetDifference : 0;
-
-  const overBudget =
-    budgetDifference < 0 ? Math.abs(budgetDifference) : 0;
 
   const handlePurchasedChange = async (
     itemId: string,
@@ -268,360 +258,82 @@ export default function ShoppingList({
     }
   };
 
+  const filteredShoppingItems = items.filter((item) => {
+    if (statusFilter === 'pending') return !item.isPurchased;
+    if (statusFilter === 'done') return item.isPurchased;
+    return true;
+  });
+
   return (
     <section className="shopping-redesign">
-      {/* HEADER */}
-      <div className="shopping-redesign-heading">
-        <div>
-          <span className="shopping-eyebrow">
-            SMART PURCHASING
+      {/* TOP BAR: TANGGAL & PERIODE PROYEKSI */}
+      <div className="shopping-topbar">
+        <div className="shopping-topbar-chips">
+          <span className="shopping-date-chip">
+            <CalendarDays size={15} />
+            <span>Belanja: {formatDate(data.date)}</span>
           </span>
 
-          <h2>Daftar Belanja Bahan Baku</h2>
-
-          <p>
-            Pantau kebutuhan pembelian bahan baku berdasarkan hasil
-            forecasting dan persediaan inventaris.
-          </p>
-        </div>
-
-        <div className="shopping-date-chip">
-          <CalendarDays size={17} />
-          <span>{formatDate(data.date)}</span>
-        </div>
-      </div>
-
-      {/* RENCANA PERSIAPAN MENU */}
-      <section className="shopping-preparation-section">
-        <div className="shopping-preparation-heading">
-          <div className="shopping-preparation-title">
-            <div className="shopping-stat-icon shopping-stat-icon--green">
-              <Utensils size={21} />
-            </div>
-
-            <div>
-              <span className="shopping-eyebrow">
-                FORECASTING INTEGRATION
+          {forecastStartDate && forecastEndDate && (
+            <span className="shopping-meta-chip">
+              <Utensils size={14} />
+              <span>
+                Basis proyeksi: {formatForecastDate(forecastStartDate)} –{' '}
+                {formatForecastDate(forecastEndDate)}
               </span>
-
-              <h3>Rencana Persiapan Menu</h3>
-
-              <p>
-                Estimasi jumlah porsi yang perlu dipersiapkan
-                berdasarkan proyeksi permintaan.
-              </p>
-            </div>
-          </div>
-
-          {forecastingData && (
-            <span className="shopping-forecast-badge">
-              Proyeksi {forecastingData.periodDays} Hari
             </span>
           )}
         </div>
+      </div>
 
-        {forecastingData ? (
-          <>
-            <div className="shopping-preparation-meta">
-              <span>
-                <CalendarDays size={15} />
-                {forecastStartDate && forecastEndDate
-                  ? `${formatForecastDate(forecastStartDate)} – ${formatForecastDate(forecastEndDate)}`
-                  : 'Periode tidak tersedia'}
-              </span>
-
-              <span>
-                Model: {forecastingData.modelUsed || 'Tidak tersedia'}
-              </span>
-            </div>
-
-            <div className="shopping-preparation-total">
-              <div>
-                <span>Total estimasi persiapan</span>
-
-                <strong>
-                  {formatNumber(totalPreparationQuantity)} porsi
-                </strong>
-
-                <small>
-                  Akumulasi seluruh menu selama periode proyeksi
-                </small>
-              </div>
-
-              <div className="shopping-preparation-total-icon">
-                <TrendingUp size={25} />
-              </div>
-            </div>
-
-            {menuPreparations.length > 0 ? (
-              <div className="shopping-preparation-table-wrapper">
-                <table className="shopping-preparation-table">
-                  <thead>
-                    <tr>
-                      <th>Menu</th>
-                      <th className="text-right">
-                        Total Prediksi
-                      </th>
-                      <th className="text-right">
-                        Persentase
-                      </th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {menuPreparations.map((menu) => {
-                      const percentage =
-                        totalPreparationQuantity > 0
-                          ? (menu.totalQuantity /
-                              totalPreparationQuantity) *
-                            100
-                          : 0;
-
-                      return (
-                        <tr key={menu.menuId}>
-                          <td>
-                            <strong>{menu.menuName}</strong>
-                          </td>
-
-                          <td className="text-right shopping-number-strong">
-                            {formatNumber(menu.totalQuantity)} porsi
-                          </td>
-
-                          <td className="text-right">
-                            {percentage.toFixed(1)}%
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="shopping-history-empty">
-                <div className="shopping-history-icon">
-                  <Utensils size={26} />
-                </div>
-
-                <h3>Data Proyeksi Menu Kosong</h3>
-
-                <p>
-                  Belum ada menu yang memiliki jumlah prediksi
-                  selama periode ini.
-                </p>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="shopping-history-empty">
-            <div className="shopping-history-icon">
-              <TrendingUp size={26} />
-            </div>
-
-            <h3>Data Forecasting Belum Tersedia</h3>
-
-            <p>
-              Rencana persiapan menu akan ditampilkan setelah
-              data proyeksi tujuh hari berhasil dimuat.
-            </p>
-          </div>
-        )}
-      </section>
-
-      {/* INVENTORY INTEGRATION */}
-      <section className="shopping-preparation-section">
-        <div className="shopping-preparation-heading">
-          <div className="shopping-preparation-title">
-            <div className="shopping-stat-icon shopping-stat-icon--green">
-              <ShoppingBasket size={21} />
-            </div>
-
-            <div>
-              <span className="shopping-eyebrow">
-                INVENTORY INTEGRATION
-              </span>
-
-              <h3>Persediaan Bahan Baku</h3>
-
-              <p>
-                Data bahan dan stok aktual yang digunakan sebagai
-                referensi kebutuhan belanja.
-              </p>
+      {/* 1. RINGKASAN UTAMA: PROGRES PERSENTASE & STATUS BELANJA */}
+      <div className="shopping-overview-grid shopping-overview-grid--three">
+        <article className="shopping-kpi-card shopping-kpi-card--highlight">
+          <div className="shopping-kpi-top">
+            <span>Progres Belanja</span>
+            <div className="shopping-kpi-icon">
+              <ShoppingBasket size={17} />
             </div>
           </div>
-
-          <span className="shopping-forecast-badge">
-            {inventoryData.length} Jenis Bahan
-          </span>
-        </div>
-
-        {inventoryData.length > 0 ? (
-          <div className="shopping-preparation-table-wrapper">
-            <table className="shopping-preparation-table">
-              <thead>
-                <tr>
-                  <th>Nama Bahan</th>
-                  <th>Kategori</th>
-                  <th className="text-right">Stok Saat Ini</th>
-                  <th className="text-right">Stok Minimum</th>
-                  <th className="text-center">Status</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {inventoryData.map((ingredient) => (
-                  <tr key={ingredient.id}>
-                    <td>
-                      <strong>{ingredient.name}</strong>
-                    </td>
-
-                    <td>
-                      {ingredient.category.replaceAll('_', ' ')}
-                    </td>
-
-                    <td className="text-right shopping-number-strong">
-                      {formatNumber(ingredient.currentStock)}{' '}
-                      {ingredient.unitStock}
-                    </td>
-
-                    <td className="text-right">
-                      {formatNumber(ingredient.minimumStock)}{' '}
-                      {ingredient.unitStock}
-                    </td>
-
-                    <td className="text-center">
-                      <span
-                        className={
-                          ingredient.status === 'aman'
-                            ? 'shopping-status shopping-status--safe'
-                            : ingredient.status === 'menipis'
-                              ? 'shopping-status shopping-status--warning'
-                              : 'shopping-status shopping-status--danger'
-                        }
-                      >
-                        {ingredient.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="shopping-history-empty">
-            <h3>Data Inventaris Belum Tersedia</h3>
-            <p>
-              Daftar bahan akan muncul setelah data Inventory berhasil dimuat.
-            </p>
-          </div>
-        )}
-      </section>
-
-      {/* SUMMARY BAHAN BAKU */}
-      <div className="shopping-redesign-summary">
-        <article className="shopping-stat-card">
-          <div className="shopping-stat-icon shopping-stat-icon--green">
-            <ShoppingBasket size={21} />
-          </div>
-
-          <div>
-            <span>Total Bahan Baku</span>
-            <strong>{inventoryData.length}</strong>
-            <small>Jenis bahan di inventaris</small>
+          <strong>{Math.round(progress)}%</strong>
+          <div className="shopping-kpi-progress">
+            <div
+              className="shopping-progress-track"
+              role="progressbar"
+              aria-valuenow={Math.round(progress)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progres pembelian bahan baku"
+            >
+              <span style={{ width: `${progress}%` }} />
+            </div>
+            <small>
+              {purchasedCount} dari {items.length} bahan terpenuhi
+            </small>
           </div>
         </article>
 
-        <article className="shopping-stat-card">
-          <div className="shopping-stat-icon shopping-stat-icon--orange">
-            <CheckCircle2 size={21} />
-          </div>
-
-          <div>
-            <span>Sudah Dibeli</span>
-            <strong>{purchasedCount}</strong>
-            <small>Bahan sudah terpenuhi</small>
-          </div>
-        </article>
-
-        <article className="shopping-stat-card">
-          <div className="shopping-stat-icon shopping-stat-icon--blue">
-            <ClipboardList size={21} />
-          </div>
-
-          <div>
+        <article className="shopping-kpi-card">
+          <div className="shopping-kpi-top">
             <span>Belum Dibeli</span>
-            <strong>{remainingCount}</strong>
-            <small>Bahan perlu dibeli</small>
+            <div className="shopping-kpi-icon shopping-kpi-icon--orange">
+              <ClipboardList size={17} />
+            </div>
           </div>
+          <strong>{remainingCount} bahan</strong>
+          <small>Perlu segera dibeli sesuai stok</small>
         </article>
-      </div>
 
-      {/* ESTIMASI BIAYA */}
-      <div className="shopping-budget-card">
-        <div className="shopping-budget-copy">
-          <span>Total Estimasi Biaya Belanja</span>
-
-          <strong>
-            {formatCurrency(data.totalEstimatedCost)}
-          </strong>
-
-          <small>
-            Perkiraan biaya seluruh kebutuhan pembelian
-          </small>
-        </div>
-
-        <div className="shopping-budget-progress">
-          <div className="shopping-progress-heading">
-            <span>Progres pembelian</span>
-            <strong>{Math.round(progress)}%</strong>
+        <article className="shopping-kpi-card">
+          <div className="shopping-kpi-top">
+            <span>Sudah Dibeli</span>
+            <div className="shopping-kpi-icon shopping-kpi-icon--green">
+              <CheckCircle2 size={17} />
+            </div>
           </div>
-
-          <div
-            className="shopping-progress-track"
-            role="progressbar"
-            aria-valuenow={Math.round(progress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Progres pembelian bahan baku"
-          >
-            <span style={{ width: `${progress}%` }} />
-          </div>
-
-          <small>
-            {purchasedCount} dari {items.length} bahan telah dibeli
-          </small>
-        </div>
-      </div>
-
-      {/* ANGGARAN */}
-      <div className="shopping-budget-comparison">
-        <div className="shopping-budget-input">
-          <label htmlFor="shopping-budget">
-            Anggaran Belanja
-          </label>
-
-          <input
-            id="shopping-budget"
-            type="number"
-            min="0"
-            step="1000"
-            value={budgetInput}
-            onChange={(event) =>
-              setBudgetInput(event.target.value)
-            }
-          />
-        </div>
-
-        <div className="shopping-budget-difference">
-          <span>Sisa Anggaran</span>
-          <strong>{formatCurrency(underBudget)}</strong>
-          <small>Anggaran masih tersedia</small>
-        </div>
-
-        <div className="shopping-budget-difference shopping-budget-difference--over">
-          <span>Kelebihan Biaya</span>
-          <strong>{formatCurrency(overBudget)}</strong>
-          <small>Estimasi melewati anggaran</small>
-        </div>
+          <strong>{purchasedCount} bahan</strong>
+          <small>Dari total {items.length} item belanja</small>
+        </article>
       </div>
 
       {errorMessage && (
@@ -630,7 +342,7 @@ export default function ShoppingList({
         </div>
       )}
 
-      {/* DAFTAR BELANJA DAN RIWAYAT */}
+      {/* 2. FOKUS UTAMA: DAFTAR BELANJA BAHAN BAKU */}
       <div className="shopping-list-panel">
         <div className="shopping-tabs-header">
           <div
@@ -649,7 +361,7 @@ export default function ShoppingList({
               }
               onClick={() => setActiveTab('tomorrow')}
             >
-              Belanja Besok
+              Belanja Besok ({items.length})
             </button>
 
             <button
@@ -669,29 +381,50 @@ export default function ShoppingList({
 
           {activeTab === 'tomorrow' && (
             <div className="shopping-list-actions">
-              <button
-                type="button"
-                className="shopping-recalculate-button"
-                disabled
-                title="Fitur akan tersedia setelah endpoint hitung ulang disediakan oleh backend."
-              >
-                <RefreshCw size={16} />
-                Hitung Ulang
-              </button>
+              <div className="shopping-status-filter" role="group" aria-label="Filter status pembelian">
+                <button
+                  type="button"
+                  className={
+                    statusFilter === 'all'
+                      ? 'shopping-filter-pill shopping-filter-pill--active'
+                      : 'shopping-filter-pill'
+                  }
+                  onClick={() => setStatusFilter('all')}
+                >
+                  Semua
+                </button>
+                <button
+                  type="button"
+                  className={
+                    statusFilter === 'pending'
+                      ? 'shopping-filter-pill shopping-filter-pill--active'
+                      : 'shopping-filter-pill'
+                  }
+                  onClick={() => setStatusFilter('pending')}
+                >
+                  Belum ({remainingCount})
+                </button>
+                <button
+                  type="button"
+                  className={
+                    statusFilter === 'done'
+                      ? 'shopping-filter-pill shopping-filter-pill--active'
+                      : 'shopping-filter-pill'
+                  }
+                  onClick={() => setStatusFilter('done')}
+                >
+                  Selesai ({purchasedCount})
+                </button>
+              </div>
 
               <button
                 type="button"
                 className="shopping-complete-button"
                 onClick={() => void handleMarkAllPurchased()}
-                disabled={
-                  remainingCount === 0 || isMarkingAll
-                }
+                disabled={remainingCount === 0 || isMarkingAll}
               >
                 <CheckCircle2 size={16} />
-
-                {isMarkingAll
-                  ? 'Menyimpan...'
-                  : 'Tandai Selesai'}
+                {isMarkingAll ? 'Menyimpan...' : 'Tandai Semua Selesai'}
               </button>
             </div>
           )}
@@ -710,16 +443,22 @@ export default function ShoppingList({
               backend menyediakan endpoint riwayat belanja.
             </p>
           </div>
-        ) : items.length === 0 ? (
+        ) : filteredShoppingItems.length === 0 ? (
           <div className="shopping-history-empty">
             <div className="shopping-history-icon">
               <ShoppingBasket size={28} />
             </div>
 
-            <h3>Belum Ada Daftar Belanja</h3>
+            <h3>
+              {items.length === 0
+                ? 'Belum Ada Daftar Belanja'
+                : 'Tidak Ada Item pada Filter Ini'}
+            </h3>
 
             <p>
-              Belum ada kebutuhan pembelian bahan baku yang tersedia.
+              {items.length === 0
+                ? 'Belum ada kebutuhan pembelian bahan baku yang tersedia.'
+                : 'Coba pilih filter status lain untuk melihat seluruh daftar belanja.'}
             </p>
           </div>
         ) : (
@@ -728,24 +467,25 @@ export default function ShoppingList({
               <thead>
                 <tr>
                   <th>Bahan Baku</th>
-                  <th className="text-right">Kebutuhan Kotor</th>
-                  <th className="text-right">Stok Tersedia</th>
-                  <th className="text-right">Kebutuhan Bersih</th>
-                  <th className="text-right">Jumlah Pembelian</th>
-                  <th className="text-right">Estimasi Biaya</th>
+                  <th className="text-right">Kebutuhan</th>
+                  <th className="text-right">Stok Saat Ini</th>
+                  <th className="text-right">Perlu Beli</th>
                   <th className="text-center">Status</th>
-                  <th className="text-center">Detail</th>
+                  <th className="text-right">Aksi</th>
                 </tr>
               </thead>
 
               <tbody>
-                {items.map((item) => {
-                  const isLoading = loadingItems.includes(
-                    item.id,
-                  );
+                {filteredShoppingItems.map((item) => {
+                  const isLoading = loadingItems.includes(item.id);
 
                   return (
-                    <tr key={item.id}>
+                    <tr
+                      key={item.id}
+                      className={
+                        item.isPurchased ? 'shopping-row--purchased' : ''
+                      }
+                    >
                       <td className="shopping-item-name">
                         {item.ingredientName}
                       </td>
@@ -758,17 +498,11 @@ export default function ShoppingList({
                         {formatNumber(item.remainingStock)}
                       </td>
 
-                      <td className="text-right shopping-number-strong">
-                        {formatNumber(item.netRequirement)}
-                      </td>
-
                       <td className="text-right">
-                        {formatNumber(item.purchaseQuantity)}{' '}
-                        {item.purchaseUnit}
-                      </td>
-
-                      <td className="text-right shopping-cost-value">
-                        {formatCurrency(item.estimatedSubtotal)}
+                        <span className="shopping-qty-badge">
+                          {formatNumber(item.purchaseQuantity)}{' '}
+                          {item.purchaseUnit}
+                        </span>
                       </td>
 
                       <td className="text-center">
@@ -776,9 +510,7 @@ export default function ShoppingList({
                           <input
                             type="checkbox"
                             checked={item.isPurchased}
-                            disabled={
-                              isLoading || isMarkingAll
-                            }
+                            disabled={isLoading || isMarkingAll}
                             onChange={(event) =>
                               void handlePurchasedChange(
                                 item.id,
@@ -789,26 +521,25 @@ export default function ShoppingList({
 
                           <span
                             className={
-                              item.isPurchased
-                                ? 'purchased'
-                                : 'not-purchased'
+                              item.isPurchased ? 'purchased' : 'not-purchased'
                             }
                           >
                             {isLoading
                               ? 'Menyimpan...'
                               : item.isPurchased
-                                ? 'Sudah dibeli'
-                                : 'Belum dibeli'}
+                                ? 'Selesai'
+                                : 'Belum'}
                           </span>
                         </label>
                       </td>
 
-                      <td className="text-center">
+                      <td className="text-right">
                         <Link
                           href={`/shopping/${encodeURIComponent(item.id)}`}
-                          className="shopping-detail-link"
+                          className="forecast-detail-link"
                         >
-                          Lihat Detail
+                          Detail
+                          <ChevronRight size={14} />
                         </Link>
                       </td>
                     </tr>
@@ -818,6 +549,166 @@ export default function ShoppingList({
             </table>
           </div>
         )}
+      </div>
+
+      {/* 3. REFERENSI PERHITUNGAN (COLLAPSIBLE AGAR HALAMAN TETAP BERSIH) */}
+      <div className="shopping-reference-grid">
+        <section className="shopping-ref-card">
+          <button
+            type="button"
+            className="shopping-ref-toggle"
+            onClick={() => setShowPrepRef((prev) => !prev)}
+            aria-expanded={showPrepRef}
+          >
+            <div className="shopping-ref-toggle-left">
+              <div className="shopping-kpi-icon shopping-kpi-icon--green">
+                <Utensils size={17} />
+              </div>
+              <div>
+                <h3>Rencana Persiapan Menu</h3>
+                <p>
+                  {menuPreparations.length} menu ·{' '}
+                  {formatNumber(totalPreparationQuantity)} porsi terproyeksi
+                </p>
+              </div>
+            </div>
+            <ChevronDown
+              size={18}
+              className={
+                showPrepRef
+                  ? 'shopping-ref-chevron shopping-ref-chevron--open'
+                  : 'shopping-ref-chevron'
+              }
+            />
+          </button>
+
+          {showPrepRef && (
+            <div className="shopping-ref-body">
+              {menuPreparations.length > 0 ? (
+                <div className="shopping-preparation-table-wrapper">
+                  <table className="shopping-preparation-table">
+                    <thead>
+                      <tr>
+                        <th>Menu</th>
+                        <th className="text-right">Total Prediksi</th>
+                        <th className="text-right">Porsi %</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {menuPreparations.map((menu) => {
+                        const percentage =
+                          totalPreparationQuantity > 0
+                            ? (menu.totalQuantity / totalPreparationQuantity) *
+                              100
+                            : 0;
+
+                        return (
+                          <tr key={menu.menuId}>
+                            <td>
+                              <strong>{menu.menuName}</strong>
+                            </td>
+                            <td className="text-right shopping-number-strong">
+                              {formatNumber(menu.totalQuantity)} porsi
+                            </td>
+                            <td className="text-right">
+                              {percentage.toFixed(1)}%
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="shopping-ref-empty">
+                  Data proyeksi menu belum tersedia.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="shopping-ref-card">
+          <button
+            type="button"
+            className="shopping-ref-toggle"
+            onClick={() => setShowInventoryRef((prev) => !prev)}
+            aria-expanded={showInventoryRef}
+          >
+            <div className="shopping-ref-toggle-left">
+              <div className="shopping-kpi-icon shopping-kpi-icon--teal">
+                <ShoppingBasket size={17} />
+              </div>
+              <div>
+                <h3>Referensi Persediaan Bahan Baku</h3>
+                <p>{inventoryData.length} jenis bahan di inventaris saat ini</p>
+              </div>
+            </div>
+            <ChevronDown
+              size={18}
+              className={
+                showInventoryRef
+                  ? 'shopping-ref-chevron shopping-ref-chevron--open'
+                  : 'shopping-ref-chevron'
+              }
+            />
+          </button>
+
+          {showInventoryRef && (
+            <div className="shopping-ref-body">
+              {inventoryData.length > 0 ? (
+                <div className="shopping-preparation-table-wrapper">
+                  <table className="shopping-preparation-table">
+                    <thead>
+                      <tr>
+                        <th>Nama Bahan</th>
+                        <th className="text-right">Stok Saat Ini</th>
+                        <th className="text-right">Minimum</th>
+                        <th className="text-center">Status</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {inventoryData.map((ingredient) => (
+                        <tr key={ingredient.id}>
+                          <td>
+                            <strong>{ingredient.name}</strong>
+                          </td>
+                          <td className="text-right shopping-number-strong">
+                            {formatNumber(ingredient.currentStock)}{' '}
+                            {ingredient.unitStock}
+                          </td>
+                          <td className="text-right">
+                            {formatNumber(ingredient.minimumStock)}{' '}
+                            {ingredient.unitStock}
+                          </td>
+                          <td className="text-center">
+                            <span
+                              className={
+                                ingredient.status === 'aman'
+                                  ? 'shopping-status shopping-status--safe'
+                                  : ingredient.status === 'menipis'
+                                    ? 'shopping-status shopping-status--warning'
+                                    : 'shopping-status shopping-status--danger'
+                              }
+                            >
+                              {ingredient.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="shopping-ref-empty">
+                  Data inventaris belum tersedia.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </section>
   );

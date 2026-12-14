@@ -7,12 +7,13 @@ import { getOperationalForecasting } from '@/lib/services/forecasting.service';
 import { createClient } from '@/lib/supabase/client';
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 import StockStatus from '@/components/inventory/StockStatus';
 import StockTable from '@/components/inventory/StockTable';
 import StockInputForm from '@/components/inventory/StockInputForm';
 
 export default function InventoryPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [ingredients, setIngredients] = useState<InventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -125,19 +126,12 @@ export default function InventoryPage() {
 
       <main className="owner-dashboard-main">
         <Header
-          onMenuClick={() => setSidebarOpen((prev) => !prev)}
+          title="Stok Bahan Baku"
+          description="Pantau persediaan dan catat stok fisik bahan baku Bakso Lintang"
+          onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content inventory-page">
-          <header className="inventory-heading">
-            <div>
-              <h1>Inventaris Bahan Baku</h1>
-              <p>
-                Pantau persediaan dan catat stok fisik bahan baku Bakso Lintang.
-              </p>
-            </div>
-          </header>
-
           {isLoading ? (
             <div className="inventory-feedback">
               Memuat data inventaris...

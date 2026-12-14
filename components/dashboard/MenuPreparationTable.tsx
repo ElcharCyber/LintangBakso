@@ -1,7 +1,6 @@
 
 import Link from 'next/link';
 import {
-  ClipboardList,
   ArrowRight,
   Package,
   AlertCircle,
@@ -56,26 +55,16 @@ export default function MenuPreparationTable({
   return (
     <section className="menu-preparation-card">
       <div className="menu-preparation-header">
-        <div className="menu-preparation-heading">
-          <div className="menu-preparation-icon">
-            <ClipboardList size={20} />
-          </div>
-
-          <div>
-            <h2 className="menu-preparation-title">
-              Proyeksi Hari Ini
-            </h2>
-
+        <div>
+          <h2 className="menu-preparation-title">Proyeksi Hari Ini</h2>
+          {formattedDate && (
             <p className="menu-preparation-description">
-              Kebutuhan menu berdasarkan proyeksi
-              {formattedDate ? ` — ${formattedDate}` : ''}
+              Kebutuhan menu — {formattedDate}
             </p>
-          </div>
+          )}
         </div>
 
-        <span className="menu-preparation-status">
-          {statusLabel}
-        </span>
+        <span className="menu-preparation-status">{statusLabel}</span>
       </div>
 
       {loading && (
@@ -173,20 +162,7 @@ export default function MenuPreparationTable({
       )}
 
       <div className="menu-preparation-footer">
-        <div>
-          <h3 className="menu-preparation-footer-title">
-            Persiapan Operasional
-          </h3>
-
-          <p className="menu-preparation-footer-description">
-            Periksa kebutuhan menu dan bahan sebelum operasional.
-          </p>
-        </div>
-
-        <Link
-          href="/forecasting"
-          className="menu-preparation-button"
-        >
+        <Link href="/forecasting" className="menu-preparation-more-link">
           Lihat Selengkapnya <ArrowRight size={15} />
         </Link>
       </div>

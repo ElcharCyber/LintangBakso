@@ -23,17 +23,15 @@ interface ProfileFormProps {
 }
 
 export default function ProfileForm({ user }: ProfileFormProps) {
-  void user;
   const router = useRouter();
+  const isKitchenStaff = user?.role === 'kitchen_staff';
 
-  const [activeSection, setActiveSection] = useState<Section>('guide');
+  const [activeSection, setActiveSection] = useState<Section>('settings');
   const [activeDialog, setActiveDialog] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
 
-  // Urutan menu: Ubah Email, Ubah Password, Pengelolaan Akun Staff,
-  // Keluar dari Akun, Hapus Akun.
-  const settings = [
+  const allSettings = [
     {
       title: 'Ubah Email',
       description: 'Perbarui alamat email akun',
@@ -63,6 +61,11 @@ export default function ProfileForm({ user }: ProfileFormProps) {
       href: undefined as string | undefined,
     },
   ];
+
+  // Untuk Kitchen Staff, hanya tampilkan opsi Keluar dari Akun.
+  const settings = isKitchenStaff
+    ? allSettings.filter((item) => item.action === 'logout')
+    : allSettings;
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -97,20 +100,20 @@ export default function ProfileForm({ user }: ProfileFormProps) {
       <div className="profile-tabs">
         <button
           type="button"
-          className={activeSection === 'guide' ? 'active' : ''}
-          onClick={() => setActiveSection('guide')}
+          className={activeSection === 'settings' ? 'active' : ''}
+          onClick={() => setActiveSection('settings')}
         >
-          <BookOpen size={18} />
-          Panduan & Aktivitas
+          <Settings size={17} />
+          Pengaturan Akun
         </button>
 
         <button
           type="button"
-          className={activeSection === 'settings' ? 'active' : ''}
-          onClick={() => setActiveSection('settings')}
+          className={activeSection === 'guide' ? 'active' : ''}
+          onClick={() => setActiveSection('guide')}
         >
-          <Settings size={18} />
-          Pengaturan
+          <BookOpen size={17} />
+          Panduan & Sistem
         </button>
       </div>
 
@@ -177,7 +180,13 @@ export default function ProfileForm({ user }: ProfileFormProps) {
               return (
                 <button
                   type="button"
-                  className="profile-setting-item"
+                  className={`profile-setting-item ${
+                    item.action === 'delete'
+                      ? 'profile-setting-item--danger'
+                      : item.action === 'logout'
+                        ? 'profile-setting-item--warning'
+                        : ''
+                  }`}
                   key={item.action}
                   onClick={() => {
                     if (item.href) {

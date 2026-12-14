@@ -11,6 +11,7 @@ import { ArrowLeft } from 'lucide-react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 import SalesUploadDetail from '@/components/sales/SalesUploadDetail';
 import {
   getSalesUploadDetail,
@@ -26,7 +27,7 @@ function SalesUploadDetailContent({
   params: Promise<{ batchId: string }>;
 }) {
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [batchId, setBatchId] = useState('');
   const [detail, setDetail] =
     useState<SalesUploadDetailData | null>(null);
@@ -92,9 +93,7 @@ function SalesUploadDetailContent({
           title="Rincian Upload CSV"
           description="Periksa dan edit data penjualan yang sudah diupload."
           onBack={() => router.push('/sales')}
-          onMenuClick={() =>
-            setSidebarOpen((previous) => !previous)
-          }
+          onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content sales-page-content">
@@ -106,6 +105,7 @@ function SalesUploadDetailContent({
             <SalesUploadDetail
               detail={detail}
               onUpdated={handleUpdated}
+              onDeleted={() => router.push('/sales/history')}
             />
           ) : (
             <p>Rincian upload belum tersedia.</p>

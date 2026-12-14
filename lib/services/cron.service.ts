@@ -10,6 +10,7 @@ import {
 } from '@/lib/ai';
 import { generateShoppingListForDate } from '@/lib/services/purchasing.service';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isModeledSarimaxMenu } from '@/lib/constants';
 import type { Database } from '@/lib/supabase/database.types';
 import type {
   CommodityPrice,
@@ -243,8 +244,15 @@ async function runForecastingStage(
     throw new Error('Master menu kosong sehingga forecasting tidak dapat dijalankan.');
   }
 
+  // Hanya 25 produk dengan frekuensi pembelian tertinggi yang dimodelkan (SARIMAX).
+  // 44 produk intermiten lainnya dikelola dengan kebijakan operasional.
+  const modeledMenus = menus.filter((m) => isModeledSarimaxMenu(m.name));
+  if (modeledMenus.length > 0) {
+    menus = modeledMenus;
+  }
+
   const historyEndDate = addDaysToIsoDate(targetDate, -1);
-  const historyStartDate = addDaysToIsoDate(targetDate, -30);
+  const historyStartDate = addDaysToIsoDate(targetDate, -56);
   const sevenDayStartDate = addDaysToIsoDate(targetDate, -7);
 
   const PAGE_SIZE = 1000;
@@ -252,6 +260,7 @@ async function runForecastingStage(
     menu_id: string;
     sale_date: string;
     quantity: number;
+    revenue: number | null;
   };
   const salesRows: HistorySaleRow[] = [];
   let from = 0;
@@ -260,7 +269,7 @@ async function runForecastingStage(
   while (true) {
     const { data: batch, error: batchError } = await supabase
       .from('daily_sales')
-      .select('menu_id, sale_date, quantity')
+      .select('menu_id, sale_date, quantity, revenue')
       .eq('status', 'sale')
       .gte('sale_date', historyStartDate)
       .lte('sale_date', historyEndDate)
@@ -290,17 +299,26 @@ async function runForecastingStage(
   const distinctHistoryDates = new Set<string>();
   const distinctLast7Dates = new Set<string>();
   const distinctDowDates = new Map<number, Set<string>>();
-  const qty30ByMenu = new Map<string, number>();
+  const dailyQtyByMenuDate = new Map<string, number>();
+  const qtyAllByMenu = new Map<string, number>();
+  const revAllByMenu = new Map<string, number>();
   const qty7ByMenu = new Map<string, number>();
-  const qtyByMenuAndDow = new Map<string, number>();
 
   for (const row of salesRows ?? []) {
     const dateKey = row.sale_date.slice(0, 10);
     const qty = Number(row.quantity) || 0;
+    const rev = Number(row.revenue) || 0;
     const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
 
     distinctHistoryDates.add(dateKey);
-    qty30ByMenu.set(row.menu_id, (qty30ByMenu.get(row.menu_id) ?? 0) + qty);
+    qtyAllByMenu.set(row.menu_id, (qtyAllByMenu.get(row.menu_id) ?? 0) + qty);
+    revAllByMenu.set(row.menu_id, (revAllByMenu.get(row.menu_id) ?? 0) + rev);
+
+    const menuDateKey = `${row.menu_id}::${dateKey}`;
+    dailyQtyByMenuDate.set(
+      menuDateKey,
+      (dailyQtyByMenuDate.get(menuDateKey) ?? 0) + qty,
+    );
 
     let dowDates = distinctDowDates.get(dow);
     if (!dowDates) {
@@ -309,33 +327,41 @@ async function runForecastingStage(
     }
     dowDates.add(dateKey);
 
-    const menuDowKey = `${row.menu_id}::${dow}`;
-    qtyByMenuAndDow.set(
-      menuDowKey,
-      (qtyByMenuAndDow.get(menuDowKey) ?? 0) + qty,
-    );
-
     if (dateKey >= sevenDayStartDate) {
       distinctLast7Dates.add(dateKey);
       qty7ByMenu.set(row.menu_id, (qty7ByMenu.get(row.menu_id) ?? 0) + qty);
     }
   }
 
-  const isColdStart = distinctHistoryDates.size < 28;
-  const jsonForecastByItem = await loadForecastJsonByItem();
+  const hasHistory = distinctHistoryDates.size > 0;
+  const isColdStart = distinctHistoryDates.size < 14;
+  const sortedHistoryDates = Array.from(distinctHistoryDates).sort();
+  const sortedDowDates = new Map<number, string[]>();
+  for (const [dow, dateSet] of distinctDowDates.entries()) {
+    sortedDowDates.set(dow, Array.from(dateSet).sort());
+  }
+
+  // Only load static demo JSON if database has zero sales history in the lookback window
+  const jsonForecastByItem = hasHistory
+    ? new Map<string, JsonForecastEntry[]>()
+    : await loadForecastJsonByItem();
   let usedJsonAny = false;
-  let usedFallbackAny = false;
 
-  const initialModelUsed =
-    jsonForecastByItem.size > 0
+  const initialModelUsed = hasHistory
+    ? isColdStart
+      ? 'dynamic_dow_ma_cold_start'
+      : 'dynamic_dow_ma'
+    : jsonForecastByItem.size > 0
       ? 'SARIMAX'
-      : isColdStart
-        ? 'dow_moving_average_fallback'
-        : 'dow_moving_average';
+      : 'dynamic_dow_ma_cold_start';
 
-  if (isColdStart && jsonForecastByItem.size === 0) {
+  if (hasHistory && isColdStart) {
     fallbacks.push(
-      `cold_start_dow_moving_average: Histori penjualan hanya ${distinctHistoryDates.size} hari (< 28 hari), menggunakan rata-rata hari dalam sepekan dengan fallback rata-rata harian.`,
+      `cold_start_dynamic_dow_ma: Histori penjualan ${distinctHistoryDates.size} hari (< 14 hari), menggunakan proyeksi dinamis berbobot hari-dalam-sepekan + rata-rata 7 hari terakhir.`,
+    );
+  } else if (!hasHistory) {
+    fallbacks.push(
+      'empty_sales_history: Tidak ada data daily_sales pada rentang histori, menggunakan fallback.',
     );
   }
 
@@ -371,74 +397,123 @@ async function runForecastingStage(
   for (let dayOffset = 0; dayOffset < 7; dayOffset += 1) {
     const forecastDate = addDaysToIsoDate(targetDate, dayOffset);
     const forecastDow = new Date(`${forecastDate}T00:00:00Z`).getUTCDay();
-    const dowDayCount = distinctDowDates.get(forecastDow)?.size ?? 0;
+    const dowDatesList = sortedDowDates.get(forecastDow) ?? [];
 
     let dailyPortions = 0;
 
     for (const menu of menus) {
-      const normalizedMenuName = String(menu.name ?? '').trim().toLowerCase();
-      const itemEntries = jsonForecastByItem.get(normalizedMenuName);
-
       let predictedQty = 0;
       let lowerBound = 0;
       let upperBound = 0;
 
-      if (itemEntries && itemEntries.length > 0) {
-        const matchedByDow =
-          itemEntries.find((e) => {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return false;
-            return new Date(`${e.date}T00:00:00Z`).getUTCDay() === forecastDow;
-          }) ?? itemEntries[dayOffset % itemEntries.length];
+      if (hasHistory) {
+        const sumAll = qtyAllByMenu.get(menu.id) ?? 0;
 
-        usedJsonAny = true;
+        if (sumAll > 0) {
+          const sumLast7 = qty7ByMenu.get(menu.id) ?? 0;
+          const recentAvg =
+            distinctLast7Dates.size > 0
+              ? sumLast7 / distinctLast7Dates.size
+              : sumAll / sortedHistoryDates.length;
 
-        if (matchedByDow.is_inactive) {
-          predictedQty = 0;
-          lowerBound = 0;
-          upperBound = 0;
-        } else {
-          predictedQty = Math.max(0, Math.round(matchedByDow.forecast_mean));
-          const rawLower =
-            matchedByDow.p80_daily_share > 0
-              ? matchedByDow.p80_daily_share
-              : predictedQty * 0.85;
-          const rawUpper =
-            matchedByDow.p90_daily_share > 0
-              ? matchedByDow.p90_daily_share
-              : predictedQty * 1.15;
-          lowerBound = Math.max(0, Math.round(rawLower));
-          upperBound = Math.max(lowerBound, Math.round(rawUpper));
+          let rawPrediction = recentAvg;
+
+          if (dowDatesList.length > 0) {
+            let weightedSum = 0;
+            let totalWeight = 0;
+            for (let i = 0; i < dowDatesList.length; i += 1) {
+              const weight = Math.pow(1.25, i);
+              const q =
+                dailyQtyByMenuDate.get(`${menu.id}::${dowDatesList[i]}`) ?? 0;
+              weightedSum += q * weight;
+              totalWeight += weight;
+            }
+            const dowWeightedAvg =
+              totalWeight > 0 ? weightedSum / totalWeight : recentAvg;
+
+            rawPrediction =
+              dowDatesList.length >= 2
+                ? 0.7 * dowWeightedAvg + 0.3 * recentAvg
+                : 0.65 * dowWeightedAvg + 0.35 * recentAvg;
+          }
+
+          const sampleDates =
+            dowDatesList.length >= 3 ? dowDatesList : sortedHistoryDates;
+          const sampleValues = sampleDates.map(
+            (d) => dailyQtyByMenuDate.get(`${menu.id}::${d}`) ?? 0,
+          );
+          let stdDev = 0;
+          if (sampleValues.length >= 2) {
+            const mean =
+              sampleValues.reduce((acc, v) => acc + v, 0) / sampleValues.length;
+            const variance =
+              sampleValues.reduce((acc, v) => acc + (v - mean) ** 2, 0) /
+              (sampleValues.length - 1);
+            stdDev = Math.sqrt(Math.max(0, variance));
+          }
+
+          predictedQty = Math.max(0, Math.round(rawPrediction));
+          if (predictedQty > 0) {
+            const spreadLow =
+              stdDev > 0
+                ? Math.min(
+                    predictedQty * 0.35,
+                    Math.max(predictedQty * 0.12, 0.84 * stdDev),
+                  )
+                : predictedQty * 0.15;
+            const spreadHigh =
+              stdDev > 0
+                ? Math.min(
+                    predictedQty * 0.5 + 2,
+                    Math.max(predictedQty * 0.15, 1.28 * stdDev),
+                  )
+                : predictedQty * 0.15;
+            lowerBound = Math.max(0, Math.round(predictedQty - spreadLow));
+            upperBound = Math.max(
+              predictedQty,
+              Math.round(predictedQty + spreadHigh),
+            );
+          } else {
+            lowerBound = 0;
+            upperBound = rawPrediction > 0.15 ? 1 : 0;
+          }
         }
       } else {
-        usedFallbackAny = true;
-        if (dayOffset === 0) {
-          fallbacks.push(`json_forecast_missing:${menu.name}`);
+        const normalizedMenuName = String(menu.name ?? '').trim().toLowerCase();
+        const itemEntries = jsonForecastByItem.get(normalizedMenuName);
+
+        if (itemEntries && itemEntries.length > 0) {
+          const matchedByDow =
+            itemEntries.find((e) => {
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return false;
+              return new Date(`${e.date}T00:00:00Z`).getUTCDay() === forecastDow;
+            }) ?? itemEntries[dayOffset % itemEntries.length];
+
+          usedJsonAny = true;
+
+          if (!matchedByDow.is_inactive) {
+            predictedQty = Math.max(0, Math.round(matchedByDow.forecast_mean));
+            const rawLower =
+              matchedByDow.p80_daily_share > 0
+                ? matchedByDow.p80_daily_share
+                : predictedQty * 0.85;
+            const rawUpper =
+              matchedByDow.p90_daily_share > 0
+                ? matchedByDow.p90_daily_share
+                : predictedQty * 1.15;
+            lowerBound = Math.max(0, Math.round(rawLower));
+            upperBound = Math.max(lowerBound, Math.round(rawUpper));
+          }
         }
-
-        const sumLast7 = qty7ByMenu.get(menu.id) ?? 0;
-        const sumLast30 = qty30ByMenu.get(menu.id) ?? 0;
-        const sumForDow = qtyByMenuAndDow.get(`${menu.id}::${forecastDow}`) ?? 0;
-
-        let baseAvgDailyQty = 0;
-        if (distinctHistoryDates.size >= 7 && distinctLast7Dates.size > 0) {
-          baseAvgDailyQty = sumLast7 / 7;
-        } else if (distinctLast7Dates.size > 0) {
-          baseAvgDailyQty = sumLast7 / distinctLast7Dates.size;
-        } else if (distinctHistoryDates.size > 0) {
-          baseAvgDailyQty = sumLast30 / distinctHistoryDates.size;
-        }
-
-        const avgDailyQty =
-          dowDayCount > 0 ? sumForDow / dowDayCount : baseAvgDailyQty;
-
-        predictedQty = Math.max(0, Math.round(avgDailyQty));
-        lowerBound = Math.max(0, Math.round(predictedQty * 0.85));
-        upperBound = Math.max(0, Math.round(predictedQty * 1.15));
       }
 
-      const estimatedRevenue = Math.round(
-        predictedQty * (Number(menu.price) || 0),
-      );
+      const menuPrice = Number(menu.price) || 0;
+      const histQty = qtyAllByMenu.get(menu.id) ?? 0;
+      const histRev = revAllByMenu.get(menu.id) ?? 0;
+      const effectiveUnitPrice =
+        menuPrice > 0 ? menuPrice : histQty > 0 ? histRev / histQty : 0;
+
+      const estimatedRevenue = Math.round(predictedQty * effectiveUnitPrice);
 
       if (dayOffset === 0) {
         targetDateQtyByMenu.set(menu.id, predictedQty);
@@ -479,13 +554,13 @@ async function runForecastingStage(
     }
   }
 
-  const finalModelUsed = usedJsonAny
-    ? usedFallbackAny
-      ? 'SARIMAX + dow_moving_average_fallback'
-      : 'SARIMAX'
-    : isColdStart
-      ? 'dow_moving_average_fallback'
-      : 'dow_moving_average';
+  const finalModelUsed = hasHistory
+    ? isColdStart
+      ? 'dynamic_dow_ma_cold_start'
+      : 'dynamic_dow_ma'
+    : usedJsonAny
+      ? 'SARIMAX'
+      : 'dynamic_dow_ma_cold_start';
 
   if (finalModelUsed !== initialModelUsed) {
     await supabase

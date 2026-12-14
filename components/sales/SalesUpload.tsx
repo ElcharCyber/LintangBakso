@@ -60,12 +60,14 @@ function isHeaderRow(row: string[]): boolean {
   return keywordMatches >= 2;
 }
 
-function detectDelimiter(text: string): ',' | ';' {
+function detectDelimiter(text: string): ',' | ';' | '\t' {
   const firstLine =
     text.split(/\r?\n/).find((line) => line.trim()) ?? '';
   const commaCount = (firstLine.match(/,/g) ?? []).length;
   const semicolonCount = (firstLine.match(/;/g) ?? []).length;
+  const tabCount = (firstLine.match(/\t/g) ?? []).length;
 
+  if (tabCount > commaCount && tabCount > semicolonCount) return '\t';
   return semicolonCount > commaCount ? ';' : ',';
 }
 
@@ -125,7 +127,7 @@ function parseCsvRows(text: string): string[][] {
   return rows;
 }
 
-function serializeCsv(rows: string[][], delimiter: ',' | ';') {
+function serializeCsv(rows: string[][], delimiter: ',' | ';' | '\t') {
   return rows
     .map((row) =>
       row
@@ -151,7 +153,7 @@ export default function SalesUpload({
   const [dragging, setDragging] = useState(false);
   const [csvRows, setCsvRows] = useState<string[][]>([]);
   const [csvDelimiter, setCsvDelimiter] =
-    useState<',' | ';'>(',');
+    useState<',' | ';' | '\t'>(',');
 
   const hasHeaderRow = useMemo(() => {
     if (csvRows.length === 0) return true;

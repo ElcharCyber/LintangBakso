@@ -1,4 +1,4 @@
-﻿import type { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 type StatCardProps = {
   title: string;
@@ -15,22 +15,15 @@ export default function StatCard({
 }: StatCardProps) {
   return (
     <article className="sales-summary-card">
-      <div className="sales-summary-icon">
-        {icon}
+      <div className="sales-summary-card-top">
+        <p className="sales-summary-label">{title}</p>
+        <div className="sales-summary-icon">{icon}</div>
       </div>
 
-      <p className="sales-summary-label">
-        {title}
-      </p>
-
-      <h3 className="sales-summary-value">
-        {value}
-      </h3>
+      <h3 className="sales-summary-value">{value}</h3>
 
       {description && (
-        <p className="sales-summary-description">
-          {description}
-        </p>
+        <p className="sales-summary-description">{description}</p>
       )}
     </article>
   );

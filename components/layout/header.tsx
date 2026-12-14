@@ -94,15 +94,17 @@ export default function Header({
           className="header-menu-button"
         >
           {onBack ? (
-            <ArrowLeft size={20} strokeWidth={1.8} />
+            <ArrowLeft size={18} strokeWidth={2} />
           ) : (
-            <Menu size={20} strokeWidth={1.8} />
+            <Menu size={18} strokeWidth={2} />
           )}
         </button>
 
         <div className="header-heading">
           <h1 className="header-title">{title}</h1>
-          <p className="header-description">{description}</p>
+          {description && (
+            <p className="header-description">{description}</p>
+          )}
         </div>
       </div>
 

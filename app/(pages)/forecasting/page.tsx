@@ -1,10 +1,11 @@
-﻿
+
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
+import { useSidebar } from '@/hooks/use-sidebar';
 import DemoForecasting from '@/components/forecasting/DemoForecasting';
 
 import { getForecastingWithMeta } from '@/lib/services/forecasting.service';
@@ -243,7 +244,7 @@ async function loadForecastSimulation(): Promise<{
 }
 
 export default function ForecastingPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
 
   const [forecastData, setForecastData] =
     useState<ForecastingData | null>(null);
@@ -506,11 +507,9 @@ export default function ForecastingPage() {
 
       <main className="owner-dashboard-main">
         <Header
-          title="Proyeksi Permintaan"
+          title="Proyeksi Demand"
           description="Visualisasi penjualan aktual dan proyeksi permintaan untuk membantu perencanaan operasional."
-          onMenuClick={() =>
-            setSidebarOpen((previous) => !previous)
-          }
+          onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content forecast-page-content">

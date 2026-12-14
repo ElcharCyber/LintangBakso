@@ -1,6 +1,5 @@
 import type { InventoryItem } from '@/lib/types';
 import { INGREDIENT_CATEGORIES } from '@/lib/constants';
-import { formatCurrency } from '@/lib/utils';
 
 interface StockTableProps {
   ingredients: InventoryItem[];
@@ -17,12 +16,20 @@ export default function StockTable({
 }: StockTableProps) {
   return (
     <section className="inventory-panel">
-      <div className="inventory-panel-heading">
-        <h2>Daftar Bahan Baku</h2>
-        <p>Informasi persediaan bahan baku Bakso Lintang.</p>
+      <div className="inventory-panel-heading inventory-panel-heading--row">
+        <div>
+          <h2>Daftar Bahan Baku</h2>
+          <p>Informasi persediaan bahan baku Bakso Lintang.</p>
+        </div>
+
+        <span className="dashboard-badge">
+          {ingredients.length > 15
+            ? `Preview 15 dari ${ingredients.length} bahan · Scroll untuk lainnya`
+            : `${ingredients.length} bahan baku`}
+        </span>
       </div>
 
-      <div className="inventory-table-wrapper">
+      <div className="inventory-table-wrapper inventory-table-wrapper--scroll15">
         <table className="inventory-table">
           <thead>
             <tr>
@@ -34,7 +41,6 @@ export default function StockTable({
               <th>Status</th>
               <th className="text-right">Kebutuhan Demand</th>
               <th className="text-right">Jumlah Belanja</th>
-              <th className="text-right">Perkiraan Biaya</th>
               <th>Status Belanja</th>
             </tr>
           </thead>
@@ -51,11 +57,6 @@ export default function StockTable({
                   0,
                   ingredient.minimumStock - ingredient.currentStock,
                 );
-                const estimatedCost =
-                  ingredient.costPerUnitPurchase !== null
-                    ? purchaseQuantity *
-                      ingredient.costPerUnitPurchase
-                    : null;
                 const operationalStatus =
                   ingredient.operationalStatus ??
                   (ingredient.status === 'menipis'
@@ -103,11 +104,6 @@ export default function StockTable({
                       {purchaseQuantity.toLocaleString('id-ID')}{' '}
                       {ingredient.unitPurchase}
                     </td>
-                    <td className="text-right">
-                      {estimatedCost !== null
-                        ? formatCurrency(estimatedCost)
-                        : '-'}
-                    </td>
                     <td>
                       <span
                         className={`inventory-status-badge ${
@@ -124,7 +120,7 @@ export default function StockTable({
               })
             ) : (
               <tr>
-                <td colSpan={10} className="inventory-table-empty">
+                <td colSpan={9} className="inventory-table-empty">
                   Belum ada data bahan baku.
                 </td>
               </tr>

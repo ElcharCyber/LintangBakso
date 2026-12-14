@@ -143,3 +143,44 @@ export const APP_CONFIG = {
   LOCALE: 'id-ID',
   TIMEZONE: 'Asia/Jakarta',
 };
+
+/* =========================================================
+   MODELED FORECASTING MENUS (25 PRODUK SARIMAX)
+   44 produk intermiten lainnya dikelola melalui kebijakan operasional.
+========================================================= */
+
+export const MODELED_SARIMAX_MENUS = [
+  'Air Mineral',
+  'Bakso Goreng',
+  'Bakso Isi Keju',
+  'Bakso Jamur',
+  'Bakso Jumbo Merekah',
+  'Bakso Kecil',
+  'Bakso Telur Asin',
+  'Bakso Urat Jumbo',
+  'Bakso Urat Kecil',
+  'Es Jeruk',
+  'Es Teh/Lemontea Refill',
+  'Goreng Isi Ayam',
+  'Goreng Kembang',
+  'Goreng Panjang',
+  'Isi Telor Ayam',
+  'Isi Telor Puyuh',
+  'Kemasan',
+  'Lontong',
+  'Mie Ayam',
+  'Mie Gebres',
+  'Mie Kuning/Putih',
+  'Pangsit Mie',
+  'Somay',
+  'Tahu',
+  'Tahu Putih',
+] as const;
+
+const MODELED_SARIMAX_SET = new Set(
+  MODELED_SARIMAX_MENUS.map((name) => name.trim().toLowerCase()),
+);
+
+export function isModeledSarimaxMenu(menuName: string): boolean {
+  return MODELED_SARIMAX_SET.has(menuName.trim().toLowerCase());
+}

@@ -124,8 +124,8 @@ export default function MenuForecastSection({
               {period === 'today'
                 ? 'Proyeksi Hari Ini'
                 : period === '7days'
-                  ? 'Proyeksi 7 Hari Terakhir'
-                  : 'Proyeksi 1 Bulan Terakhir'}
+                  ? 'Proyeksi 7 Hari ke Depan'
+                  : `Proyeksi ${data?.periodDays ?? 7} Hari ke Depan`}
             </h2>
           </div>
 
@@ -224,11 +224,11 @@ export default function MenuForecastSection({
               </thead>
 
               <tbody>
-                {menuItems.map((item) => (
+                {menuItems.slice(0, 5).map((item) => (
                   <tr key={item.menuId}>
                     <td>
                       <div className="menu-forecast-table-menu">
-                        <TrendingUp size={16} />
+                        <TrendingUp size={15} />
                         <span>{item.menuName}</span>
                       </div>
                     </td>
@@ -248,18 +248,18 @@ export default function MenuForecastSection({
             </table>
           </div>
 
-          <div className="menu-forecast-footer">
+          {menuItems.length > 5 && (
             <p className="menu-forecast-note">
-              {isFallback
-                ? 'Proyeksi menggunakan model fallback sesuai informasi dari API.'
-                : `Menampilkan proyeksi ${menuItems.length} menu berdasarkan data API.`}
+              Menampilkan 5 menu teratas dari {menuItems.length} menu.
             </p>
+          )}
 
+          <div className="menu-forecast-footer">
             <Link
               href="/forecasting"
-              className="menu-forecast-detail-button"
+              className="menu-forecast-full-btn"
             >
-              Lihat Detail Proyeksi <ArrowRight size={15} />
+              Lihat Selengkapnya <ArrowRight size={15} />
             </Link>
           </div>
         </>
