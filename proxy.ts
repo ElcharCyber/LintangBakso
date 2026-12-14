@@ -7,8 +7,16 @@ const PROTECTED_PAGE_PATTERN =
   /^\/(dashboard|forecasting|inventory|profile|sales|shopping|trends)(\/|$)/;
 const OWNER_ONLY_PAGE_PATTERN =
   /^\/(forecasting|sales|trends)(\/|$)|^\/profile\/staff(\/|$)/;
+const PUBLIC_ROUTE_PATTERN =
+  /^\/register(?:\/|$)|^\/api\/auth\/register(?:\/|$)/;
 
 export async function proxy(request: NextRequest) {
+  if (PUBLIC_ROUTE_PATTERN.test(request.nextUrl.pathname)) {
+    return NextResponse.next({
+      request,
+    });
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
