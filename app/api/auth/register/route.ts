@@ -1,9 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { apiError, apiSuccess } from '@/lib/api-helpers';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 
-const MAX_OWNER_ACCOUNTS = 3;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isValidSecretCode(provided: string, expected: string): boolean {
@@ -29,6 +28,8 @@ export async function POST(request: NextRequest) {
   const email =
     typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const confirmPassword =
+    typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
   const secretCode =
     typeof body.secretCode === 'string' ? body.secretCode.trim() : '';
 
@@ -48,6 +49,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!confirmPassword) {
+    return apiError(
+      'VALIDATION_ERROR',
+      'Konfirmasi password wajib diisi.',
+      422,
+    );
+  }
+
+  if (password !== confirmPassword) {
+    return apiError(
+      'VALIDATION_ERROR',
+      'Konfirmasi password tidak sesuai.',
+      422,
+    );
+  }
+
   if (!secretCode) {
     return apiError(
       'FORBIDDEN',
@@ -57,14 +74,12 @@ export async function POST(request: NextRequest) {
   }
 
   const configuredSecret =
-    process.env.OWNER_REGISTER_SECRET?.trim() ||
-    process.env.OWNER_SECRET_CODE?.trim() ||
-    '';
+    process.env.OWNER_REGISTRATION_SECRET?.trim() || '';
 
   if (!configuredSecret) {
     return apiError(
       'INTERNAL_ERROR',
-      'OWNER_REGISTER_SECRET belum dikonfigurasi pada environment server (.env.local).',
+      'OWNER_REGISTRATION_SECRET belum dikonfigurasi pada environment server (.env.local).',
       500,
     );
   }
@@ -78,71 +93,41 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const admin = createAdminClient();
-
-    // Cek batas maksimal 3 akun Owner
-    const { count: ownerCount, error: countError } = await admin
-      .from('profiles')
-      .select('id', { count: 'exact', head: true })
-      .eq('role', 'owner');
-
-    if (countError) {
-      return apiError(
-        'INTERNAL_ERROR',
-        `Gagal memeriksa kuota akun Owner: ${countError.message}`,
-        500,
-      );
-    }
-
-    if ((ownerCount ?? 0) >= MAX_OWNER_ACCOUNTS) {
-      return apiError(
-        'FORBIDDEN',
-        `Batas maksimal ${MAX_OWNER_ACCOUNTS} akun Owner sudah tercapai.`,
-        403,
-      );
-    }
-
-    const { data: createdAuth, error: authError } =
-      await admin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: {
+    const supabase = await createClient();
+    const { data, error: authError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
           full_name: name,
           role: 'owner',
         },
-      });
+      },
+    });
 
-    if (authError || !createdAuth?.user) {
+    if (authError) {
+      const alreadyRegistered =
+        authError.code === 'user_already_exists' ||
+        authError.message.toLowerCase().includes('already registered');
+
       return apiError(
-        'VALIDATION_ERROR',
-        authError?.message || 'Gagal membuat akun Owner.',
-        422,
+        alreadyRegistered ? 'CONFLICT' : 'VALIDATION_ERROR',
+        authError.message,
+        alreadyRegistered ? 409 : 422,
       );
     }
 
-    const { error: profileError } = await admin.from('profiles').upsert(
-      {
-        id: createdAuth.user.id,
-        full_name: name,
-        email,
-        role: 'owner',
-      },
-      { onConflict: 'id' },
-    );
-
-    if (profileError) {
-      await admin.auth.admin.deleteUser(createdAuth.user.id);
+    if (!data.user) {
       return apiError(
         'INTERNAL_ERROR',
-        `Gagal menyimpan profil Owner: ${profileError.message}`,
+        'Supabase tidak mengembalikan pengguna setelah registrasi.',
         500,
       );
     }
 
     return apiSuccess(
       {
-        id: createdAuth.user.id,
+        id: data.user.id,
         name,
         email,
         role: 'owner',

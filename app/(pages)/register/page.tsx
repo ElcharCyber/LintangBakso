@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Eye,
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 
 export default function RegisterPage() {
+  const router = useRouter();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,6 +62,7 @@ export default function RegisterPage() {
           name: name.trim(),
           email: email.trim(),
           password,
+          confirmPassword,
           secretCode: secretCode.trim(),
         }),
       });
@@ -66,7 +70,9 @@ export default function RegisterPage() {
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) {
         throw new Error(
-          result?.message || "Gagal mendaftarkan akun Owner."
+          result?.error?.message ||
+            result?.message ||
+            "Gagal mendaftarkan akun Owner."
         );
       }
 
@@ -78,6 +84,8 @@ export default function RegisterPage() {
       setPassword("");
       setConfirmPassword("");
       setSecretCode("");
+      router.replace("/login");
+      router.refresh();
     } catch (err) {
       setMessage(
         err instanceof Error ? err.message : "Gagal mendaftarkan akun Owner."
