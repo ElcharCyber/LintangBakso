@@ -5,7 +5,6 @@ import type { FormEvent } from 'react';
 import {
   AlertTriangle,
   ClipboardCheck,
-  ShoppingBasket,
   ShoppingCart,
 } from 'lucide-react';
 
@@ -32,12 +31,6 @@ interface StaffDashboardProps {
     shopping: ShoppingListData;
   };
 }
-
-const currency = new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0,
-});
 
 const amountFormat = new Intl.NumberFormat('id-ID', {
   maximumFractionDigits: 2,
@@ -228,15 +221,6 @@ export default function StaffDashboard({
               value={loading ? '…' : `${filledToday} dari ${items.length}`}
               description="Bahan yang sudah dicatat"
               icon={<ClipboardCheck size={18} />}
-            />
-
-            <StatCard
-              title="Estimasi Belanja"
-              value={shopping ? currency.format(shopping.totalEstimatedCost) : '—'}
-              description={
-                shopping ? `Untuk ${shopping.items.length} item` : undefined
-              }
-              icon={<ShoppingBasket size={18} />}
             />
 
             <StatCard

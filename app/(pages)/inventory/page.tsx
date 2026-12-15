@@ -121,17 +121,32 @@ export default function InventoryPage() {
 
       setIngredients(
         inventoryResponse.map((ingredient) => {
-          const demandRequirement =
-            demandByIngredient.get(ingredient.id) ?? 0;
-          const operationalStatus =
-            demandRequirement <= 0
-              ? 'aman'
-              : ingredient.currentStock <= 0 ||
-                  ingredient.currentStock < ingredient.minimumStock
-                ? 'darurat'
-                : ingredient.currentStock < demandRequirement
-                  ? 'dipersiapkan'
-                  : 'aman';
+          const demandRequirement = Math.max(
+            0,
+            Number(demandByIngredient.get(ingredient.id) ?? 0) || 0,
+          );
+          const currentStock = Math.max(
+            0,
+            Number(ingredient.currentStock) || 0,
+          );
+          const minimumStock = Math.max(
+            0,
+            Number(ingredient.minimumStock) || 0,
+          );
+
+          const isBelowMinimum =
+            currentStock <= 0 || currentStock < minimumStock;
+          const isBelowDemandTarget =
+            !isBelowMinimum &&
+            demandRequirement > 0 &&
+            currentStock < demandRequirement;
+
+          const operationalStatus: "aman" | "dipersiapkan" | "darurat" =
+            isBelowMinimum
+              ? "darurat"
+              : isBelowDemandTarget
+                ? "dipersiapkan"
+                : "aman";
 
           return {
             ...ingredient,
