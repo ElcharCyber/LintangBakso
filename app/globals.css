@@ -6046,3 +6046,111 @@
   color: var(--bl-primary-dark);
   font-weight: 600;
 }
+
+.inventory-menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.inventory-menu-chips--compact {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.inventory-menu-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background-color: #f9fafb;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.inventory-menu-chip input[type="checkbox"] {
+  margin: 0;
+  accent-color: #ea580c;
+  cursor: pointer;
+}
+
+.inventory-menu-chip.is-selected {
+  border-color: #ea580c;
+  background-color: #fff7ed;
+  color: #9a3412;
+  font-weight: 600;
+}
+
+.inventory-row-menu-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.inventory-minstock-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.inventory-minstock-cell input[type="number"] {
+  width: 92px;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 13px;
+  background-color: #ffffff;
+}
+
+.inventory-save-min-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 8px;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.inventory-save-min-button:hover:not(:disabled) {
+  background-color: #15803d;
+}
+
+.inventory-save-min-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* === StockInputForm: Preview Menu Ringkas & Layout Bersebelahan === */
+.inventory-name-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.inventory-menu-preview-inline { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; max-width: 100%; }
+.inventory-menu-preview-text { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.3; padding: 2px 8px; border-radius: 999px; background-color: #f3f4f6; color: #374151; }
+.inventory-menu-toggle-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; border: 1px solid #d1d5db; background-color: #ffffff; color: #1f2937; font-size: 11px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
+.inventory-menu-toggle-btn:hover { background-color: #f9fafb; border-color: #9ca3af; }
+.inventory-row-menu-popover { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid #e5e7eb; background-color: #fafafa; }
+.inventory-add-menu-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.inventory-add-menu-label { font-size: 12.5px; font-weight: 600; color: #374151; flex-shrink: 0; }
+.inventory-menu-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.inventory-menu-chips--compact { gap: 5px; flex: 1; }
+.inventory-menu-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; border: 1px solid #d1d5db; background-color: #ffffff; color: #374151; font-size: 11.5px; font-weight: 500; cursor: pointer; user-select: none; }
+.inventory-menu-chip input[type="checkbox"] { margin: 0; accent-color: #ea580c; cursor: pointer; }
+.inventory-menu-chip.is-selected { border-color: #ea580c; background-color: #fff7ed; color: #9a3412; font-weight: 600; }
+.inventory-minstock-cell { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.inventory-minstock-cell input[type="number"] { width: 86px; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 7px; font-size: 12.5px; background-color: #ffffff; }
+.inventory-save-min-button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border: none; border-radius: 7px; background-color: #16a34a; color: #ffffff; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.inventory-save-min-button:hover:not(:disabled) { background-color: #15803d; }
+.inventory-save-min-button:disabled { opacity: 0.6; cursor: not-allowed; }

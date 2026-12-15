@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type {
   InventoryItem,
   DailyInventoryInputPayload,
@@ -13,32 +13,44 @@ import {
 } from '@/lib/constants';
 import { submitDailyInventory } from '@/lib/services/inventory.service';
 
+interface MenuOption {
+  id: string;
+  name: string;
+}
+
 interface StockInputFormProps {
   ingredients: InventoryItem[];
+  menuOptions?: MenuOption[];
+  menuNamesByIngredient?: Record<string, string[]>;
+  menuIdsByIngredient?: Record<string, string[]>;
   onSuccess?: () => void;
 }
 
 export default function StockInputForm({
   ingredients,
+  menuOptions = [],
+  menuNamesByIngredient = {},
+  menuIdsByIngredient = {},
   onSuccess,
 }: StockInputFormProps) {
   const [stockDate, setStockDate] = useState(
     new Date().toLocaleDateString('en-CA'),
   );
 
-  // Nilai yang diinput adalah perubahan (+/-): angka positif menambah stok,
-  // angka negatif (mis. -50) otomatis mengurangi stok saat ini.
   const [stockDeltas, setStockDeltas] = useState<Record<string, string>>({});
+  const [minStockEdits, setMinStockEdits] = useState<Record<string, string>>({});
+  const [menuEdits, setMenuEdits] = useState<Record<string, string[]>>({});
+  const [openMenuEditorId, setOpenMenuEditorId] = useState<string | null>(null);
+  const [savingMinStockId, setSavingMinStockId] = useState<string | null>(null);
+  const [savingMenuId, setSavingMenuId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  // Konfirmasi hapus bahan baku
   const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
-  // Form tambah bahan baku (ingredient) baru
   const [showAddIngredient, setShowAddIngredient] = useState(false);
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('lainnya');
@@ -46,6 +58,7 @@ export default function StockInputForm({
   const [newPurchaseUnit, setNewPurchaseUnit] = useState('kg');
   const [newMinStock, setNewMinStock] = useState('');
   const [newInitialStock, setNewInitialStock] = useState('');
+  const [selectedNewMenuIds, setSelectedNewMenuIds] = useState<string[]>([]);
   const [isAddingIngredient, setIsAddingIngredient] = useState(false);
   const [addError, setAddError] = useState('');
   const [addSuccess, setAddSuccess] = useState('');
@@ -55,6 +68,144 @@ export default function StockInputForm({
       ...previous,
       [ingredientId]: value,
     }));
+  };
+
+  const handleMinStockEditChange = (ingredientId: string, value: string) => {
+    setMinStockEdits((previous) => ({
+      ...previous,
+      [ingredientId]: value,
+    }));
+  };
+
+  const getRowMenuIds = (ingredientId: string): string[] => {
+    if (menuEdits[ingredientId] !== undefined) {
+      return menuEdits[ingredientId];
+    }
+    return menuIdsByIngredient[ingredientId] ?? [];
+  };
+
+  const toggleRowMenuSelection = (ingredientId: string, menuId: string) => {
+    const current = getRowMenuIds(ingredientId);
+    const next = current.includes(menuId)
+      ? current.filter((id) => id !== menuId)
+      : [...current, menuId];
+    setMenuEdits((previous) => ({
+      ...previous,
+      [ingredientId]: next,
+    }));
+  };
+
+  const handleSaveRowMenus = async (ingredient: InventoryItem) => {
+    const targetMenuIds = getRowMenuIds(ingredient.id);
+    setErrorMessage('');
+    setSuccessMessage('');
+    setSavingMenuId(ingredient.id);
+
+    try {
+      const response = await fetch(
+        `/api/inventory/ingredients/${encodeURIComponent(ingredient.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            menuIds: targetMenuIds,
+          }),
+        },
+      );
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.message || 'Gagal memperbarui relasi menu bahan baku.',
+        );
+      }
+
+      setMenuEdits((prev) => {
+        const next = { ...prev };
+        delete next[ingredient.id];
+        return next;
+      });
+      setOpenMenuEditorId(null);
+      setSuccessMessage(
+        `Relasi menu untuk "${ingredient.name}" berhasil diperbarui.`,
+      );
+      onSuccess?.();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memperbarui relasi menu bahan baku.',
+      );
+    } finally {
+      setSavingMenuId(null);
+    }
+  };
+
+  const handleSaveMinStock = async (ingredient: InventoryItem) => {
+    const rawValue =
+      minStockEdits[ingredient.id] !== undefined
+        ? minStockEdits[ingredient.id]
+        : String(ingredient.minimumStock);
+    const parsedMin = Number(rawValue);
+
+    if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+      setErrorMessage(
+        `Stok minimal untuk "${ingredient.name}" harus berupa angka 0 atau lebih.`,
+      );
+      return;
+    }
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setSavingMinStockId(ingredient.id);
+
+    try {
+      const response = await fetch(
+        `/api/inventory/ingredients/${encodeURIComponent(ingredient.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            minimumStock: parsedMin,
+          }),
+        },
+      );
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.message || 'Gagal memperbarui stok minimal bahan baku.',
+        );
+      }
+
+      setMinStockEdits((prev) => {
+        const next = { ...prev };
+        delete next[ingredient.id];
+        return next;
+      });
+      setSuccessMessage(
+        `Stok minimal "${ingredient.name}" diperbarui menjadi ${parsedMin.toLocaleString('id-ID')} ${ingredient.unitStock}.`,
+      );
+      onSuccess?.();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memperbarui stok minimal bahan baku.',
+      );
+    } finally {
+      setSavingMinStockId(null);
+    }
+  };
+
+  const toggleNewMenuSelection = (menuId: string) => {
+    setSelectedNewMenuIds((prev) =>
+      prev.includes(menuId)
+        ? prev.filter((id) => id !== menuId)
+        : [...prev, menuId],
+    );
   };
 
   const handleConfirmDeleteIngredient = async () => {
@@ -122,10 +273,26 @@ export default function StockInputForm({
         );
       }
 
+      const createdId: string | undefined = result?.data?.id;
+      if (createdId && selectedNewMenuIds.length > 0) {
+        await fetch(
+          `/api/inventory/ingredients/${encodeURIComponent(createdId)}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              menuIds: selectedNewMenuIds,
+            }),
+          },
+        );
+      }
+
       setAddSuccess(`Bahan baku "${newName.trim()}" berhasil ditambahkan.`);
       setNewName('');
       setNewMinStock('');
       setNewInitialStock('');
+      setSelectedNewMenuIds([]);
       onSuccess?.();
     } catch (error) {
       setAddError(
@@ -171,7 +338,6 @@ export default function StockInputForm({
       return;
     }
 
-    // Hitung stok akhir: stok saat ini + delta (minimal 0)
     const items = parsedDeltas.map(({ ingredient, delta }) => ({
       ingredientId: ingredient.id,
       physicalStock: Math.max(
@@ -324,6 +490,32 @@ export default function StockInputForm({
             </div>
           </div>
 
+          {menuOptions.length > 0 && (
+            <div className="inventory-add-menu-row">
+              <span className="inventory-add-menu-label">Menu Terkait:</span>
+              <div className="inventory-menu-chips">
+                {menuOptions.map((menu) => {
+                  const checked = selectedNewMenuIds.includes(menu.id);
+                  return (
+                    <label
+                      key={menu.id}
+                      className={`inventory-menu-chip ${
+                        checked ? 'is-selected' : ''
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleNewMenuSelection(menu.id)}
+                      />
+                      <span>{menu.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {addError && <p className="inventory-message error">{addError}</p>}
           {addSuccess && (
             <p className="inventory-message success">{addSuccess}</p>
@@ -353,8 +545,9 @@ export default function StockInputForm({
           <table className="inventory-table inventory-input-table">
             <thead>
               <tr>
-                <th>Bahan Baku</th>
+                <th>Bahan Baku & Preview Menu</th>
                 <th>Stok Saat Ini</th>
+                <th>Stok Minimal</th>
                 <th>Tambah / Kurang Stok (+/-)</th>
                 <th className="text-right">Aksi</th>
               </tr>
@@ -375,16 +568,147 @@ export default function StockInputForm({
                     )
                   : ingredient.currentStock;
 
+                const linkedMenus = menuNamesByIngredient[ingredient.id] ?? [];
+                const isMenuEditorOpen = openMenuEditorId === ingredient.id;
+                const activeRowMenuIds = getRowMenuIds(ingredient.id);
+                const savedRowMenuIds = menuIdsByIngredient[ingredient.id] ?? [];
+                const isMenuModified =
+                  menuEdits[ingredient.id] !== undefined &&
+                  (activeRowMenuIds.length !== savedRowMenuIds.length ||
+                    activeRowMenuIds.some((id) => !savedRowMenuIds.includes(id)));
+
+                const editedMinValue =
+                  minStockEdits[ingredient.id] !== undefined
+                    ? minStockEdits[ingredient.id]
+                    : String(ingredient.minimumStock);
+                const isMinModified =
+                  minStockEdits[ingredient.id] !== undefined &&
+                  Number(minStockEdits[ingredient.id]) !== ingredient.minimumStock;
+
                 return (
                   <tr key={ingredient.id}>
                     <td className="inventory-table-name">
-                      <span>{ingredient.name}</span>
-                      <small>{ingredient.category}</small>
+                      <div className="inventory-name-top">
+                        <span>{ingredient.name}</span>
+                        <small>{ingredient.category}</small>
+                      </div>
+
+                      <div className="inventory-menu-preview-inline">
+                        <span
+                          className="inventory-menu-preview-text"
+                          title={
+                            linkedMenus.length > 0
+                              ? linkedMenus.join(', ')
+                              : 'Belum terhubung ke menu'
+                          }
+                        >
+                          {linkedMenus.length > 0
+                            ? linkedMenus.join(', ')
+                            : 'Tanpa menu'}
+                        </span>
+
+                        {menuOptions.length > 0 && (
+                          <button
+                            type="button"
+                            className="inventory-menu-toggle-btn"
+                            onClick={() =>
+                              setOpenMenuEditorId((prev) =>
+                                prev === ingredient.id ? null : ingredient.id,
+                              )
+                            }
+                          >
+                            <Pencil size={12} />
+                            <span>{isMenuEditorOpen ? 'Tutup' : 'Menu'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isMenuEditorOpen && menuOptions.length > 0 && (
+                        <div className="inventory-row-menu-popover">
+                          <div className="inventory-menu-chips inventory-menu-chips--compact">
+                            {menuOptions.map((menu) => {
+                              const checked = activeRowMenuIds.includes(menu.id);
+                              return (
+                                <label
+                                  key={menu.id}
+                                  className={`inventory-menu-chip ${
+                                    checked ? 'is-selected' : ''
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      toggleRowMenuSelection(
+                                        ingredient.id,
+                                        menu.id,
+                                      )
+                                    }
+                                  />
+                                  <span>{menu.name}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          {isMenuModified && (
+                            <button
+                              type="button"
+                              className="inventory-save-min-button"
+                              disabled={savingMenuId === ingredient.id}
+                              onClick={() => void handleSaveRowMenus(ingredient)}
+                            >
+                              <Check size={13} />
+                              <span>
+                                {savingMenuId === ingredient.id
+                                  ? 'Simpan...'
+                                  : 'Simpan Menu'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="inventory-stock-current">
                       {ingredient.currentStock.toLocaleString('id-ID')}{' '}
                       {ingredient.unitStock}
+                    </td>
+
+                    <td>
+                      <div className="inventory-minstock-cell">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          aria-label={`Stok minimal ${ingredient.name}`}
+                          value={editedMinValue}
+                          onChange={(event) =>
+                            handleMinStockEditChange(
+                              ingredient.id,
+                              event.target.value,
+                            )
+                          }
+                        />
+                        <span className="inventory-input-unit">
+                          {ingredient.unitStock}
+                        </span>
+                        {isMinModified && (
+                          <button
+                            type="button"
+                            className="inventory-save-min-button"
+                            disabled={savingMinStockId === ingredient.id}
+                            onClick={() => void handleSaveMinStock(ingredient)}
+                            title="Simpan stok minimal"
+                          >
+                            <Check size={13} />
+                            <span>
+                              {savingMinStockId === ingredient.id
+                                ? 'Simpan...'
+                                : 'Simpan'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </td>
 
                     <td>
@@ -409,7 +733,7 @@ export default function StockInputForm({
                                 : 'inventory-delta-preview--plus'
                             }`}
                           >
-                            → {projectedStock.toLocaleString('id-ID')}{' '}
+                            -&gt; {projectedStock.toLocaleString('id-ID')}{' '}
                             {ingredient.unitStock}
                           </span>
                         )}

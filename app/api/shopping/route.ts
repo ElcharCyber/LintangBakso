@@ -110,51 +110,112 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      if (upcomingList) {
-        targetList = upcomingList;
-      } else {
-        const { data: latestList, error: latestError } = await auth.supabase
-          .from('purchase_lists')
-          .select('*')
-          .neq('status', 'completed')
-          .order('purchase_date', { ascending: false })
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (latestError) {
-          console.error(
-            '[GET /api/shopping] Latest list query error:',
-            latestError,
-          );
-          return apiError(
-            'INTERNAL_ERROR',
-            'Gagal mengambil daftar belanja dari database.',
-            500,
-          );
-        }
-
-        targetList = latestList;
-      }
+      targetList = upcomingList;
     }
 
     if (!targetList) {
-      const emptyData: ShoppingListData = {
+      const [ingredientsRes, stockRes, historyRes] = await Promise.all([
+        auth.supabase
+          .from('ingredients')
+          .select('id, name, min_stock_gram, base_unit, purchase_unit, conversion_factor, estimated_price'),
+        auth.supabase
+          .from('daily_inventory_inputs')
+          .select('ingredient_id, physical_stock, stock_date, created_at')
+          .order('stock_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        auth.supabase
+          .from('purchase_lists')
+          .select('id, purchase_date, status, total_cost')
+          .order('purchase_date', { ascending: false })
+          .limit(14),
+      ]);
+
+      if (ingredientsRes.error) {
+        console.error('[GET /api/shopping] Emergency ingredients query error:', ingredientsRes.error);
+        return apiError(
+          'INTERNAL_ERROR',
+          'Gagal mengambil data bahan baku untuk restock darurat.',
+          500,
+        );
+      }
+
+      const latestStockByIngredient = new Map<string, number>();
+      for (const row of stockRes.data ?? []) {
+        if (!latestStockByIngredient.has(row.ingredient_id)) {
+          latestStockByIngredient.set(row.ingredient_id, Number(row.physical_stock) || 0);
+        }
+      }
+
+      const mappedEmergency: (ShoppingItem | null)[] = (ingredientsRes.data ?? [])
+        .map((ing) => {
+          const minStock = Number(ing.min_stock_gram) || 0;
+          if (minStock <= 0) return null;
+
+          const currentStock = latestStockByIngredient.get(ing.id) ?? 0;
+          if (currentStock >= minStock) return null;
+
+          const deficit = minStock - currentStock;
+          const conv = Number(ing.conversion_factor) || 0;
+          const unit = (ing.purchase_unit || 'kg') as PurchaseUnit;
+          const purchaseQuantity =
+            unit === 'gram' || conv <= 0
+              ? Math.ceil(deficit)
+              : Math.ceil(deficit / conv);
+
+          const unitPrice = Number(ing.estimated_price) || 0;
+          const estimatedSubtotal = purchaseQuantity * unitPrice;
+
+          const item: ShoppingItem = {
+            id: `emergency-${ing.id}`,
+            ingredientId: ing.id,
+            ingredientName: ing.name ?? 'Bahan Baku',
+            grossRequirement: minStock,
+            remainingStock: currentStock,
+            netRequirement: deficit,
+            purchaseQuantity,
+            purchaseUnit: unit,
+            estimatedSubtotal,
+            isPurchased: false,
+          };
+          return item;
+        });
+
+      const emergencyItems: ShoppingItem[] = mappedEmergency
+        .filter((item): item is ShoppingItem => item !== null)
+        .filter((item) => {
+          if (status === 'pending') return !item.isPurchased;
+          if (status === 'purchased') return Boolean(item.isPurchased);
+          return true;
+        })
+        .sort((a, b) => a.ingredientName.localeCompare(b.ingredientName, 'id'));
+
+      const totalEstimatedCost = emergencyItems.reduce(
+        (sum, item) => sum + item.estimatedSubtotal,
+        0,
+      );
+
+      const emergencyData: ShoppingListData = {
         date: date ?? tomorrowJakarta,
-        totalEstimatedCost: 0,
+        totalEstimatedCost,
         isStockFallbackZero: false,
-        items: [],
+        items: emergencyItems,
       };
 
       return apiSuccess(
-        emptyData,
-        'Daftar belanja belum tersedia',
+        emergencyData,
+        emergencyItems.length > 0
+          ? 'Daftar stok darurat berhasil dihitung'
+          : 'Daftar belanja belum tersedia',
         200,
         {
-          isFallback: true,
-          fallbackReason: date
-            ? `Belum ada daftar belanja untuk tanggal ${date}.`
-            : 'Daftar belanja belum dihasilkan.',
+          isFallback: false,
+          listStatus: null,
+          historyLists: (historyRes.data ?? []).map((entry) => ({
+            id: entry.id,
+            date: entry.purchase_date,
+            status: entry.status ?? null,
+            totalEstimatedCost: Number(entry.total_cost) || 0,
+          })),
         },
       );
     }
@@ -229,11 +290,7 @@ export async function GET(request: NextRequest) {
         ? Number(targetList.total_cost)
         : computedSubtotal;
 
-    const hasStockInputsForPrevDate = (stockInputsResult.data?.length ?? 0) > 0;
-    const isStockFallbackZero =
-      !hasStockInputsForPrevDate &&
-      rawItems.length > 0 &&
-      rawItems.every((item) => Number(item.remaining_stock) === 0);
+    const isStockFallbackZero = false;
 
     const responseData: ShoppingListData = {
       date: targetList.purchase_date,

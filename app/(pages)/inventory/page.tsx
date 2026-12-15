@@ -15,6 +15,9 @@ import StockInputForm from '@/components/inventory/StockInputForm';
 export default function InventoryPage() {
   const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
   const [ingredients, setIngredients] = useState<InventoryItem[]>([]);
+  const [menuOptions, setMenuOptions] = useState<{ id: string; name: string }[]>([]);
+  const [menuNamesByIngredient, setMenuNamesByIngredient] = useState<Record<string, string[]>>({});
+  const [menuIdsByIngredient, setMenuIdsByIngredient] = useState<Record<string, string[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -44,6 +47,45 @@ export default function InventoryPage() {
       }
 
       const menuNameById = new Map<string, string>();
+      const rawMenuTitleById = new Map<string, string>();
+      const sortedMenus = [...(menusResult.data ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name, 'id'),
+      );
+      for (const menu of sortedMenus) {
+        menuNameById.set(menu.id, menu.name.trim().toLowerCase());
+        rawMenuTitleById.set(menu.id, menu.name.trim());
+      }
+      setMenuOptions(
+        sortedMenus.map((menu) => ({ id: menu.id, name: menu.name.trim() })),
+      );
+
+      const namesMap: Record<string, Set<string>> = {};
+      const idsMap: Record<string, Set<string>> = {};
+      for (const recipe of recipeResult.data ?? []) {
+        const menuTitle = rawMenuTitleById.get(recipe.menu_id);
+        if (!menuTitle) continue;
+        if (!namesMap[recipe.ingredient_id]) {
+          namesMap[recipe.ingredient_id] = new Set<string>();
+        }
+        if (!idsMap[recipe.ingredient_id]) {
+          idsMap[recipe.ingredient_id] = new Set<string>();
+        }
+        namesMap[recipe.ingredient_id].add(menuTitle);
+        idsMap[recipe.ingredient_id].add(recipe.menu_id);
+      }
+
+      const normalizedNames: Record<string, string[]> = {};
+      const normalizedIds: Record<string, string[]> = {};
+      for (const [ingId, nameSet] of Object.entries(namesMap)) {
+        normalizedNames[ingId] = Array.from(nameSet).sort((a, b) =>
+          a.localeCompare(b, 'id'),
+        );
+      }
+      for (const [ingId, idSet] of Object.entries(idsMap)) {
+        normalizedIds[ingId] = Array.from(idSet);
+      }
+      setMenuNamesByIngredient(normalizedNames);
+      setMenuIdsByIngredient(normalizedIds);
       for (const menu of menusResult.data ?? []) {
         menuNameById.set(menu.id, menu.name.trim().toLowerCase());
       }
@@ -152,6 +194,9 @@ export default function InventoryPage() {
               <StockTable ingredients={ingredients} />
               <StockInputForm
                 ingredients={ingredients}
+                menuOptions={menuOptions}
+                menuNamesByIngredient={menuNamesByIngredient}
+                menuIdsByIngredient={menuIdsByIngredient}
                 onSuccess={() => void loadInventory()}
               />
             </div>
