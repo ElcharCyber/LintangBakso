@@ -496,9 +496,8 @@ export async function GET(request: NextRequest) {
       }
 
       const rows = (forecastRows ?? []) as unknown as MenuForecastRow[];
-      const isStaticJsonRun = String(run.model_used ?? '')
-        .toUpperCase()
-        .startsWith('SARIMAX');
+      const isStaticJsonRun =
+        String(run.model_used ?? '').trim() === 'SARIMAX_STATIC_DEMO';
       const jsonLookup = isStaticJsonRun
         ? await loadJsonForecastLookup()
         : new Map<string, DemoForecastRow[]>();

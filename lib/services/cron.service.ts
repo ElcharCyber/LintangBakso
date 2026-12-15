@@ -11,6 +11,10 @@ import {
 import { generateShoppingListForDate } from '@/lib/services/purchasing.service';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isModeledSarimaxMenu } from '@/lib/constants';
+import {
+  fitAndForecastSarimax101,
+  SARIMAX_MODEL_NAME,
+} from '@/lib/sarimax';
 import type { Database } from '@/lib/supabase/database.types';
 import type {
   CommodityPrice,
@@ -252,8 +256,8 @@ async function runForecastingStage(
   }
 
   const historyEndDate = addDaysToIsoDate(targetDate, -1);
-  const historyStartDate = addDaysToIsoDate(targetDate, -56);
-  const sevenDayStartDate = addDaysToIsoDate(targetDate, -7);
+  // Ambil hingga 365 hari histori aktual agar SARIMAX(1,0,1)(0,0,0)[7] menangkap pola hari & libur nasional.
+  const historyStartDate = addDaysToIsoDate(targetDate, -365);
 
   const PAGE_SIZE = 1000;
   type HistorySaleRow = {
@@ -297,18 +301,14 @@ async function runForecastingStage(
   }
 
   const distinctHistoryDates = new Set<string>();
-  const distinctLast7Dates = new Set<string>();
-  const distinctDowDates = new Map<number, Set<string>>();
   const dailyQtyByMenuDate = new Map<string, number>();
   const qtyAllByMenu = new Map<string, number>();
   const revAllByMenu = new Map<string, number>();
-  const qty7ByMenu = new Map<string, number>();
 
   for (const row of salesRows ?? []) {
     const dateKey = row.sale_date.slice(0, 10);
     const qty = Number(row.quantity) || 0;
     const rev = Number(row.revenue) || 0;
-    const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
 
     distinctHistoryDates.add(dateKey);
     qtyAllByMenu.set(row.menu_id, (qtyAllByMenu.get(row.menu_id) ?? 0) + qty);
@@ -319,56 +319,45 @@ async function runForecastingStage(
       menuDateKey,
       (dailyQtyByMenuDate.get(menuDateKey) ?? 0) + qty,
     );
-
-    let dowDates = distinctDowDates.get(dow);
-    if (!dowDates) {
-      dowDates = new Set<string>();
-      distinctDowDates.set(dow, dowDates);
-    }
-    dowDates.add(dateKey);
-
-    if (dateKey >= sevenDayStartDate) {
-      distinctLast7Dates.add(dateKey);
-      qty7ByMenu.set(row.menu_id, (qty7ByMenu.get(row.menu_id) ?? 0) + qty);
-    }
   }
 
   const hasHistory = distinctHistoryDates.size > 0;
-  const isColdStart = distinctHistoryDates.size < 14;
   const sortedHistoryDates = Array.from(distinctHistoryDates).sort();
-  const sortedDowDates = new Map<number, string[]>();
-  for (const [dow, dateSet] of distinctDowDates.entries()) {
-    sortedDowDates.set(dow, Array.from(dateSet).sort());
+
+  // Bangun grid kalender harian kontinu dari tanggal penjualan pertama s/d historyEndDate
+  const calendarHistoryDates: string[] = [];
+  if (hasHistory) {
+    let cursor = sortedHistoryDates[0];
+    while (cursor <= historyEndDate) {
+      calendarHistoryDates.push(cursor);
+      cursor = addDaysToIsoDate(cursor, 1);
+    }
   }
 
-  // Only load static demo JSON if database has zero sales history in the lookback window
+  const forecastDates = Array.from({ length: 7 }, (_, idx) =>
+    addDaysToIsoDate(targetDate, idx),
+  );
+
+  // Hanya load demo JSON bila database sama sekali tidak punya histori penjualan
   const jsonForecastByItem = hasHistory
     ? new Map<string, JsonForecastEntry[]>()
     : await loadForecastJsonByItem();
   let usedJsonAny = false;
 
-  const initialModelUsed = hasHistory
-    ? isColdStart
-      ? 'dynamic_dow_ma_cold_start'
-      : 'dynamic_dow_ma'
-    : jsonForecastByItem.size > 0
-      ? 'SARIMAX'
-      : 'dynamic_dow_ma_cold_start';
+  const initialModelUsed = SARIMAX_MODEL_NAME;
 
-  if (hasHistory && isColdStart) {
+  if (!hasHistory) {
     fallbacks.push(
-      `cold_start_dynamic_dow_ma: Histori penjualan ${distinctHistoryDates.size} hari (< 14 hari), menggunakan proyeksi dinamis berbobot hari-dalam-sepekan + rata-rata 7 hari terakhir.`,
-    );
-  } else if (!hasHistory) {
-    fallbacks.push(
-      'empty_sales_history: Tidak ada data daily_sales pada rentang histori, menggunakan fallback.',
+      'empty_sales_history: Tidak ada data daily_sales pada rentang histori.',
     );
   }
 
   const { data: createdRun, error: runInsertError } = await supabase
     .from('forecast_runs')
     .insert({
-      history_start_date: historyStartDate,
+      history_start_date: hasHistory
+        ? sortedHistoryDates[0]
+        : historyStartDate,
       generated_at: new Date().toISOString(),
       model_used: initialModelUsed,
       horizon_days: 7,
@@ -388,6 +377,28 @@ async function runForecastingStage(
   const targetDateQtyByMenu = new Map<string, number>();
   const menuTotalForecastQty = new Map<string, number>();
 
+  // Latih SARIMAX(1, 0, 1)(0, 0, 0)[7] + 6 dummy hari (acuan Jumat) + Hari Libur Nasional untuk tiap 25 menu rutin
+  const sarimaxByMenuId = new Map<
+    string,
+    ReturnType<typeof fitAndForecastSarimax101>
+  >();
+
+  if (hasHistory) {
+    for (const menu of menus) {
+      const historyValues = calendarHistoryDates.map(
+        (d) => dailyQtyByMenuDate.get(`${menu.id}::${d}`) ?? 0,
+      );
+      sarimaxByMenuId.set(
+        menu.id,
+        fitAndForecastSarimax101({
+          historyDates: calendarHistoryDates,
+          historyValues,
+          forecastDates,
+        }),
+      );
+    }
+  }
+
   let totalPredictedPortions = 0;
   let totalEstimatedRevenue = 0;
   let topPredictedMenu = '';
@@ -395,9 +406,8 @@ async function runForecastingStage(
   let peakDayQty = -1;
 
   for (let dayOffset = 0; dayOffset < 7; dayOffset += 1) {
-    const forecastDate = addDaysToIsoDate(targetDate, dayOffset);
+    const forecastDate = forecastDates[dayOffset];
     const forecastDow = new Date(`${forecastDate}T00:00:00Z`).getUTCDay();
-    const dowDatesList = sortedDowDates.get(forecastDow) ?? [];
 
     let dailyPortions = 0;
 
@@ -407,76 +417,12 @@ async function runForecastingStage(
       let upperBound = 0;
 
       if (hasHistory) {
-        const sumAll = qtyAllByMenu.get(menu.id) ?? 0;
-
-        if (sumAll > 0) {
-          const sumLast7 = qty7ByMenu.get(menu.id) ?? 0;
-          const recentAvg =
-            distinctLast7Dates.size > 0
-              ? sumLast7 / distinctLast7Dates.size
-              : sumAll / sortedHistoryDates.length;
-
-          let rawPrediction = recentAvg;
-
-          if (dowDatesList.length > 0) {
-            let weightedSum = 0;
-            let totalWeight = 0;
-            for (let i = 0; i < dowDatesList.length; i += 1) {
-              const weight = Math.pow(1.25, i);
-              const q =
-                dailyQtyByMenuDate.get(`${menu.id}::${dowDatesList[i]}`) ?? 0;
-              weightedSum += q * weight;
-              totalWeight += weight;
-            }
-            const dowWeightedAvg =
-              totalWeight > 0 ? weightedSum / totalWeight : recentAvg;
-
-            rawPrediction =
-              dowDatesList.length >= 2
-                ? 0.7 * dowWeightedAvg + 0.3 * recentAvg
-                : 0.65 * dowWeightedAvg + 0.35 * recentAvg;
-          }
-
-          const sampleDates =
-            dowDatesList.length >= 3 ? dowDatesList : sortedHistoryDates;
-          const sampleValues = sampleDates.map(
-            (d) => dailyQtyByMenuDate.get(`${menu.id}::${d}`) ?? 0,
-          );
-          let stdDev = 0;
-          if (sampleValues.length >= 2) {
-            const mean =
-              sampleValues.reduce((acc, v) => acc + v, 0) / sampleValues.length;
-            const variance =
-              sampleValues.reduce((acc, v) => acc + (v - mean) ** 2, 0) /
-              (sampleValues.length - 1);
-            stdDev = Math.sqrt(Math.max(0, variance));
-          }
-
-          predictedQty = Math.max(0, Math.round(rawPrediction));
-          if (predictedQty > 0) {
-            const spreadLow =
-              stdDev > 0
-                ? Math.min(
-                    predictedQty * 0.35,
-                    Math.max(predictedQty * 0.12, 0.84 * stdDev),
-                  )
-                : predictedQty * 0.15;
-            const spreadHigh =
-              stdDev > 0
-                ? Math.min(
-                    predictedQty * 0.5 + 2,
-                    Math.max(predictedQty * 0.15, 1.28 * stdDev),
-                  )
-                : predictedQty * 0.15;
-            lowerBound = Math.max(0, Math.round(predictedQty - spreadLow));
-            upperBound = Math.max(
-              predictedQty,
-              Math.round(predictedQty + spreadHigh),
-            );
-          } else {
-            lowerBound = 0;
-            upperBound = rawPrediction > 0.15 ? 1 : 0;
-          }
+        const sarimaxResult = sarimaxByMenuId.get(menu.id);
+        const dayPoint = sarimaxResult?.forecasts[dayOffset];
+        if (dayPoint) {
+          predictedQty = dayPoint.predictedQuantity;
+          lowerBound = dayPoint.lowerBound;
+          upperBound = dayPoint.upperBound;
         }
       } else {
         const normalizedMenuName = String(menu.name ?? '').trim().toLowerCase();
@@ -554,13 +500,7 @@ async function runForecastingStage(
     }
   }
 
-  const finalModelUsed = hasHistory
-    ? isColdStart
-      ? 'dynamic_dow_ma_cold_start'
-      : 'dynamic_dow_ma'
-    : usedJsonAny
-      ? 'SARIMAX'
-      : 'dynamic_dow_ma_cold_start';
+  const finalModelUsed = hasHistory || usedJsonAny ? SARIMAX_MODEL_NAME : SARIMAX_MODEL_NAME;
 
   if (finalModelUsed !== initialModelUsed) {
     await supabase
