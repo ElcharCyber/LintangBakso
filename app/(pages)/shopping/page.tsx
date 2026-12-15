@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -18,12 +17,7 @@ import { getShoppingListWithMeta } from '@/lib/services/shopping.service';
 import { getOperationalForecasting } from '@/lib/services/forecasting.service';
 import { getInventory } from '@/lib/services/inventory.service';
 
-import { shoppingPreviewList } from '@/lib/mocks/shopping-preview';
-
 import type { ApiResponseMeta } from '@/lib/api';
-
-const isPreviewMode =
-  process.env.NEXT_PUBLIC_SHOPPING_PREVIEW === 'true';
 
 export default function ShoppingPage() {
   const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
@@ -50,31 +44,19 @@ export default function ShoppingPage() {
     setForecastError('');
     setInventoryError('');
 
-    if (isPreviewMode) {
-      setShoppingData(shoppingPreviewList);
-      setMeta(undefined);
-    }
-
     try {
-      const shoppingRequest = isPreviewMode
-        ? Promise.resolve(null)
-        : getShoppingListWithMeta();
-
       const [shoppingResult, forecastResult, inventoryResult] =
         await Promise.allSettled([
-          shoppingRequest,
+          getShoppingListWithMeta(),
           getOperationalForecasting(7),
           getInventory(),
         ]);
 
       // Daftar belanja
-      if (
-        shoppingResult.status === 'fulfilled' &&
-        shoppingResult.value !== null
-      ) {
+      if (shoppingResult.status === 'fulfilled') {
         setShoppingData(shoppingResult.value.data);
         setMeta(shoppingResult.value.meta);
-      } else if (shoppingResult.status === 'rejected') {
+      } else {
         setErrorMessage(
           shoppingResult.reason instanceof Error
             ? shoppingResult.reason.message
@@ -149,13 +131,6 @@ export default function ShoppingPage() {
             </div>
           )}
 
-          {isPreviewMode && (
-            <div className="shopping-preview-notice">
-              Mode Preview Aktif — data daftar belanja
-              merupakan data simulasi, bukan data aktual.
-            </div>
-          )}
-
           {isLoading && !shoppingData ? (
             <div className="shopping-feedback">
               Memuat daftar belanja...
@@ -173,18 +148,6 @@ export default function ShoppingPage() {
             </div>
           ) : shoppingData ? (
             <>
-              {meta?.isFallback && (
-                <div className="shopping-warning" role="status">
-                  <p className="shopping-warning-title">
-                    Data fallback sedang digunakan.
-                  </p>
-
-                  <p>
-                    {meta.fallbackReason ||
-                      'Data daftar belanja berasal dari sumber fallback API.'}
-                  </p>
-                </div>
-              )}
 
               {shoppingData.isStockFallbackZero && (
                 <div className="shopping-warning">
@@ -202,7 +165,8 @@ export default function ShoppingPage() {
               {forecastError && (
                 <div className="shopping-warning" role="status">
                   <p className="shopping-warning-title">
-                    Data proyeksi belum tersedia.</p>
+                    Data proyeksi belum tersedia.
+                  </p>
                   <p>{forecastError}</p>
                 </div>
               )}
@@ -220,7 +184,7 @@ export default function ShoppingPage() {
                 data={shoppingData}
                 forecastingData={forecastingData}
                 inventoryData={inventoryData}
-                previewMode={isPreviewMode}
+                previewMode={false}
                 onSuccess={() => void loadShoppingList()}
               />
             </>

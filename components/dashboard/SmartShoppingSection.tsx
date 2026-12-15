@@ -109,7 +109,6 @@ export default function SmartShoppingSection() {
     setError(null);
     setTogglingIds((prev) => [...prev, itemId]);
 
-    // Optimistic update
     setData((prev) =>
       prev
         ? {
@@ -124,7 +123,6 @@ export default function SmartShoppingSection() {
     try {
       await updateShoppingItemStatus(itemId, nextPurchased);
     } catch (err) {
-      // Revert on failure
       setData((prev) =>
         prev
           ? {

@@ -127,18 +127,6 @@ function ShoppingDetailContent() {
         </div>
       </div>
 
-      {meta?.isFallback && (
-        <div className="shopping-detail-error" role="status">
-          <AlertCircle size={20} />
-          <div>
-            <h2>Data fallback sedang digunakan</h2>
-            <p>
-              {meta.fallbackReason ||
-                'Detail bahan baku berasal dari sumber fallback API.'}
-            </p>
-          </div>
-        </div>
-      )}
 
       {isLoading && !hasCurrentDetail && (
         <div className="shopping-detail-feedback">
