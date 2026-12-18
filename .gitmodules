@@ -1,3 +1,6 @@
 [submodule "bakso-lintang-ai"]
 	path = bakso-lintang-ai
 	url = https://github.com/Cachedips/bakso-lintang-ai.git
+[submodule "lintang-bakso"]
+	path = lintang-bakso
+	url = https://github.com/Kartika-Nur-Savira/lintang-bakso.git
