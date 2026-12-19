@@ -13,10 +13,6 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "Bakso Lintang — Inventory Forecasting",
   description: "Dashboard Smart Purchasing, Inventory, dan Forecasting Bakso Lintang",
-  icons: {
-    icon: "/logo-lintang.jpg",
-    apple: "/logo-lintang.jpg",
-  },
 };
 
 export default function RootLayout({
