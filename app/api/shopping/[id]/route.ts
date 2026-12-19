@@ -242,7 +242,10 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const idValidation = validateShoppingItemId(id);
+  const itemIdInput = id.startsWith('emergency-')
+    ? id.slice('emergency-'.length)
+    : id;
+  const idValidation = validateShoppingItemId(itemIdInput);
 
   if (!idValidation.success) {
     const details = idValidation.error.issues.map((issue) => ({
