@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -13,6 +13,15 @@ import {
 } from 'lucide-react';
 
 import type { ForecastingData } from '@/lib/types';
+import {
+  clampForecastHorizon,
+  FORECAST_HORIZON_OPTIONS,
+  readStoredForecastHorizon,
+  writeStoredForecastHorizon,
+  writeSyncedShoppingHorizon,
+  type ForecastHorizonDays,
+} from '@/lib/forecast-horizon';
+import { recalculateShoppingList } from '@/lib/services/shopping.service';
 
 interface MenuForecastItem {
   menuId: string;
@@ -29,7 +38,7 @@ interface MenuForecastSectionProps {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  period: 'today' | '7days' | 'month';
+  period?: 'today' | '7days' | 'month';
 }
 
 const formatNumber = (value: number) =>
@@ -48,21 +57,42 @@ export default function MenuForecastSection({
   loading,
   error,
   onRetry,
-  period,
 }: MenuForecastSectionProps) {
+  const [selectedHorizon, setSelectedHorizon] = useState<ForecastHorizonDays>(1);
+  const [syncingShopping, setSyncingShopping] = useState(false);
+
+  useEffect(() => {
+    setSelectedHorizon(readStoredForecastHorizon(1));
+  }, []);
+
+  const handleHorizonChange = async (nextValue: number) => {
+    const nextHorizon = clampForecastHorizon(nextValue, 1);
+    setSelectedHorizon(nextHorizon);
+    writeStoredForecastHorizon(nextHorizon);
+    if (!data || data.forecasts.length === 0) return;
+
+    setSyncingShopping(true);
+    try {
+      await recalculateShoppingList(nextHorizon);
+      writeSyncedShoppingHorizon(nextHorizon);
+    } catch {
+      // Tetap perbarui tampilan Dashboard meski sinkronisasi Smart Belanja gagal
+    } finally {
+      setSyncingShopping(false);
+    }
+  };
+
+  const selectedForecasts = useMemo(
+    () => (data?.forecasts ?? []).slice(0, selectedHorizon),
+    [data, selectedHorizon],
+  );
+
   const menuItems = useMemo<MenuForecastItem[]>(() => {
-    if (!data) return [];
+    if (!data || selectedForecasts.length === 0) return [];
 
     const grouped = new Map<string, MenuForecastItem>();
 
-    const selectedDays =
-      period === 'today'
-        ? data.forecasts.slice(0, 1)
-        : period === '7days'
-          ? data.forecasts.slice(0, 7)
-          : data.forecasts;
-
-    selectedDays.forEach((day) => {
+    selectedForecasts.forEach((day) => {
       day.items.forEach((item) => {
         const existing = grouped.get(item.menuId);
 
@@ -87,7 +117,7 @@ export default function MenuForecastSection({
     return Array.from(grouped.values()).sort(
       (a, b) => b.predictedQuantity - a.predictedQuantity,
     );
-  }, [data, period]);
+  }, [data, selectedForecasts]);
 
   const hasData = menuItems.length > 0;
 
@@ -99,20 +129,14 @@ export default function MenuForecastSection({
       timeZone: 'Asia/Jakarta',
     }).format(new Date(`${date.slice(0, 10)}T00:00:00+07:00`));
 
-  const selectedForecasts =
-    period === 'today'
-      ? data?.forecasts.slice(0, 1)
-      : period === '7days'
-        ? data?.forecasts.slice(0, 7)
-        : data?.forecasts;
-
-  const forecastDates = (selectedForecasts ?? [])
+  const forecastDates = selectedForecasts
     .map((item) => item.date)
     .filter(Boolean)
     .sort();
 
-  const firstDate = forecastDates?.[0];
-  const lastDate = forecastDates?.[forecastDates.length - 1];
+  const firstDate = forecastDates[0];
+  const lastDate = forecastDates[forecastDates.length - 1];
+  const actualDayCount = Math.max(selectedForecasts.length, 0);
 
   return (
     <section className="menu-forecast-card">
@@ -121,16 +145,17 @@ export default function MenuForecastSection({
           <div className="menu-forecast-heading">
             <ChartNoAxesCombined size={20} />
             <h2 className="menu-forecast-title">
-              {period === 'today'
-                ? 'Proyeksi Hari Ini'
-                : period === '7days'
-                  ? 'Proyeksi 7 Hari ke Depan'
-                  : `Proyeksi ${data?.periodDays ?? 7} Hari ke Depan`}
+              {selectedHorizon === 1
+                ? 'Proyeksi Besok (1 Hari ke Depan)'
+                : `Proyeksi ${selectedHorizon} Hari ke Depan`}
             </h2>
           </div>
 
           <p className="menu-forecast-description">
-            Perkiraan kebutuhan setiap menu berdasarkan hasil forecasting
+            Perkiraan kebutuhan menu untuk{' '}
+            {selectedHorizon === 1
+              ? 'besok (H+1)'
+              : `${selectedHorizon} hari ke depan (H+1 s/d H+${selectedHorizon})`}
           </p>
         </div>
 
@@ -151,20 +176,34 @@ export default function MenuForecastSection({
         </span>
       </div>
 
-      <div className="menu-forecast-period">
-        <CalendarDays size={17} />
+      <div className="forecast-horizon-bar">
+        <div className="menu-forecast-period">
+          <CalendarDays size={16} />
 
-        <span>
-          Periode proyeksi:{' '}
-          {period === 'today'
-            ? '1 hari'
-            : period === '7days'
-              ? '7 hari'
-              : `${data?.periodDays ?? 30} hari`}
-          {firstDate && lastDate
-            ? ` (${formatDate(firstDate)} – ${formatDate(lastDate)})`
-            : ' ke depan'}
-        </span>
+          <span>
+            {firstDate
+              ? selectedHorizon === 1 || firstDate === lastDate
+                ? `Besok · ${formatDate(firstDate)}`
+                : `${actualDayCount || selectedHorizon} hari (${formatDate(firstDate)} – ${formatDate(lastDate)})`
+              : `Periode proyeksi: ${selectedHorizon} hari ke depan`}
+          </span>
+        </div>
+
+        <select
+          aria-label="Pilih rentang hari proyeksi"
+          className="menu-prep-day-select"
+          value={selectedHorizon}
+          disabled={syncingShopping}
+          onChange={(event) =>
+            void handleHorizonChange(Number(event.target.value))
+          }
+        >
+          {FORECAST_HORIZON_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {loading && !hasData && (

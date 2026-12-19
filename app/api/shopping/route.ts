@@ -110,7 +110,33 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      targetList = upcomingList;
+      if (upcomingList) {
+        targetList = upcomingList;
+      } else {
+        // Fallback ke daftar belanja aktif terbaru (penting saat tanggal data/proyeksi berada di luar tanggal sistem saat ini)
+        const { data: latestActiveList, error: latestError } = await auth.supabase
+          .from('purchase_lists')
+          .select('*')
+          .neq('status', 'completed')
+          .order('created_at', { ascending: false })
+          .order('purchase_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (latestError) {
+          console.error(
+            '[GET /api/shopping] Latest active list query error:',
+            latestError,
+          );
+          return apiError(
+            'INTERNAL_ERROR',
+            'Gagal mengambil daftar belanja terbaru dari database.',
+            500,
+          );
+        }
+
+        targetList = latestActiveList;
+      }
     }
 
     if (!targetList) {

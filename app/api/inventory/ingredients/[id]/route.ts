@@ -97,6 +97,23 @@ export async function PATCH(
     }
 
     if (hasMenuIds) {
+      // Pertahankan takaran BOM (quantity_per_portion) yang sudah ada agar tidak tertimpa menjadi 1.
+      const { data: prevRecipes } = await auth.supabase
+        .from('recipe_items')
+        .select('menu_id, quantity_per_portion, unit')
+        .eq('ingredient_id', id);
+
+      const prevRecipeByMenuId = new Map<
+        string,
+        { quantity_per_portion: number; unit: string }
+      >();
+      for (const prev of prevRecipes ?? []) {
+        prevRecipeByMenuId.set(prev.menu_id, {
+          quantity_per_portion: Number(prev.quantity_per_portion) || 1,
+          unit: prev.unit || existing.base_unit,
+        });
+      }
+
       const { error: deleteRecipeError } = await auth.supabase
         .from('recipe_items')
         .delete()
@@ -111,12 +128,15 @@ export async function PATCH(
       }
 
       if (menuIds.length > 0) {
-        const rowsToInsert = menuIds.map((menuId) => ({
-          menu_id: menuId,
-          ingredient_id: id,
-          quantity_per_portion: 1,
-          unit: existing.base_unit,
-        }));
+        const rowsToInsert = menuIds.map((menuId) => {
+          const prev = prevRecipeByMenuId.get(menuId);
+          return {
+            menu_id: menuId,
+            ingredient_id: id,
+            quantity_per_portion: prev ? prev.quantity_per_portion : 1,
+            unit: prev ? prev.unit : existing.base_unit,
+          };
+        });
 
         const { error: insertRecipeError } = await auth.supabase
           .from('recipe_items')

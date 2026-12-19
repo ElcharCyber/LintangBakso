@@ -24,12 +24,32 @@ interface DailySalesChartProps {
 function getPeriodTitle(period: DashboardPeriod): string {
   const titles: Record<DashboardPeriod, string> = {
     all: 'Penjualan Semua Periode',
+    '1day': 'Top Menu Penjualan — 1 Hari Terakhir',
     '7days': 'Penjualan 7 Hari Terakhir',
     '30days': 'Penjualan 1 Bulan Terakhir',
+    single_day: 'Top Menu Penjualan — Per Hari',
     custom: 'Penjualan Rentang Tanggal',
   };
 
   return titles[period];
+}
+
+function formatFullDateId(dateIso: string): string {
+  if (!dateIso) return '';
+  const parsed = new Date(`${dateIso}T00:00:00+07:00`);
+  if (Number.isNaN(parsed.getTime())) return dateIso;
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(parsed);
+}
+
+function shortenMenuLabel(name: string): string {
+  const clean = name.trim();
+  return clean.length > 14 ? `${clean.slice(0, 13)}…` : clean;
 }
 
 export default function DailySalesChart({
@@ -37,8 +57,10 @@ export default function DailySalesChart({
   loading,
   period,
 }: DailySalesChartProps) {
+  const salesList = data?.sales ?? [];
+
   const dailyRevenue = Object.values(
-    (data?.sales ?? []).reduce<
+    salesList.reduce<
       Record<string, { date: string; revenue: number }>
     >((result, sale) => {
       if (!result[sale.date]) {
@@ -54,14 +76,43 @@ export default function DailySalesChart({
     }, {}),
   ).sort((a, b) => a.date.localeCompare(b.date));
 
-  const chartData = dailyRevenue.map((item) => ({
-    ...item,
-    label: new Intl.DateTimeFormat('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      timeZone: 'Asia/Jakarta',
-    }).format(new Date(`${item.date}T00:00:00+07:00`)),
-  }));
+  const isSingleDayBreakdown =
+    (period === '1day' || period === 'single_day' || dailyRevenue.length === 1) &&
+    dailyRevenue.length === 1;
+
+  const activeSingleDate = isSingleDayBreakdown ? dailyRevenue[0].date : '';
+  const activeSingleDateTotal = isSingleDayBreakdown ? dailyRevenue[0].revenue : 0;
+
+  const chartData = isSingleDayBreakdown
+    ? Object.values(
+        salesList.reduce<
+          Record<string, { key: string; fullName: string; label: string; revenue: number }>
+        >((acc, sale) => {
+          const name = sale.menuName.trim();
+          if (!acc[name]) {
+            acc[name] = {
+              key: name,
+              fullName: name,
+              label: shortenMenuLabel(name),
+              revenue: 0,
+            };
+          }
+          acc[name].revenue += sale.revenue;
+          return acc;
+        }, {}),
+      )
+        .sort((a, b) => b.revenue - a.revenue)
+        .slice(0, 8)
+    : dailyRevenue.map((item) => ({
+        key: item.date,
+        fullName: item.date,
+        revenue: item.revenue,
+        label: new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          timeZone: 'Asia/Jakarta',
+        }).format(new Date(`${item.date}T00:00:00+07:00`)),
+      }));
 
   const hasData = chartData.length > 0;
   const maxRevenue = chartData.reduce(
@@ -91,7 +142,9 @@ export default function DailySalesChart({
           </h2>
 
           <p className="dashboard-description daily-sales-description">
-            {getPeriodTitle(period)}
+            {isSingleDayBreakdown && activeSingleDate
+              ? `Top Menu Omzet · ${formatFullDateId(activeSingleDate)}`
+              : getPeriodTitle(period)}
           </p>
         </div>
 
@@ -159,7 +212,15 @@ export default function DailySalesChart({
                   `Rp ${Number(value).toLocaleString('id-ID')}`,
                   'Pendapatan',
                 ]}
-                labelFormatter={(label) => `Tanggal: ${label}`}
+                labelFormatter={(label, payload) => {
+                  const full =
+                    payload && payload[0]?.payload?.fullName
+                      ? String(payload[0].payload.fullName)
+                      : String(label);
+                  return isSingleDayBreakdown
+                    ? `Menu: ${full}`
+                    : `Tanggal: ${label}`;
+                }}
                 contentStyle={{
                   fontSize: 12.5,
                   borderRadius: 8,
@@ -176,7 +237,7 @@ export default function DailySalesChart({
               >
                 {chartData.map((entry) => (
                   <Cell
-                    key={entry.date}
+                    key={entry.key}
                     fill={getBarFill(entry.revenue)}
                   />
                 ))}
@@ -196,13 +257,25 @@ export default function DailySalesChart({
 
       <p className="daily-sales-note">
         {peakEntry ? (
-          <>
-            Puncak penjualan:{' '}
-            <strong style={{ color: '#C23528' }}>
-              {peakEntry.label} (Rp {peakEntry.revenue.toLocaleString('id-ID')})
-            </strong>{' '}
-            · Intensitas warna menunjukkan tingkat omzet harian.
-          </>
+          isSingleDayBreakdown ? (
+            <>
+              Menu terlaris hari ini:{' '}
+              <strong style={{ color: '#C23528' }}>
+                {peakEntry.fullName} (Rp{' '}
+                {peakEntry.revenue.toLocaleString('id-ID')})
+              </strong>{' '}
+              · Total omzet {formatFullDateId(activeSingleDate)}: Rp{' '}
+              {activeSingleDateTotal.toLocaleString('id-ID')}.
+            </>
+          ) : (
+            <>
+              Puncak penjualan:{' '}
+              <strong style={{ color: '#C23528' }}>
+                {peakEntry.label} (Rp {peakEntry.revenue.toLocaleString('id-ID')})
+              </strong>{' '}
+              · Intensitas warna menunjukkan tingkat omzet harian.
+            </>
+          )
         ) : (
           'Grafik menggunakan data penjualan aktual dari API.'
         )}

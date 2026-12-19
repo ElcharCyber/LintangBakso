@@ -80,6 +80,14 @@ function getDateRange(
   customStartDate: string,
   customEndDate: string,
 ) {
+  if (period === 'single_day') {
+    if (!customStartDate) return {};
+    return {
+      startDate: customStartDate,
+      endDate: customStartDate,
+    };
+  }
+
   if (period === 'custom') {
     if (!customStartDate || !customEndDate) return {};
 
@@ -585,13 +593,21 @@ export default function OwnerDashboard() {
     return dates[dates.length - 1] ?? '';
   }, [trendsData]);
 
-  // Rentang 7 hari & 1 bulan memakai tanggal penjualan terbaru sebagai acuan.
+  // Rentang 1 hari, 7 hari, & 1 bulan memakai tanggal penjualan terbaru sebagai acuan.
   const filteredSalesData = useMemo<SalesData | null>(() => {
     if (!salesData) return null;
 
     let filteredSales = searchedSales;
 
-    if (
+    if (selectedPeriod === '1day' && latestSalesDate) {
+      filteredSales = searchedSales.filter(
+        (sale) => sale.date === latestSalesDate,
+      );
+    } else if (selectedPeriod === 'single_day' && customStartDate) {
+      filteredSales = searchedSales.filter(
+        (sale) => sale.date === customStartDate,
+      );
+    } else if (
       (selectedPeriod === '7days' || selectedPeriod === '30days') &&
       latestSalesDate
     ) {
@@ -619,7 +635,7 @@ export default function OwnerDashboard() {
         ),
       },
     };
-  }, [salesData, searchedSales, selectedPeriod, latestSalesDate]);
+  }, [salesData, searchedSales, selectedPeriod, latestSalesDate, customStartDate]);
 
   // =========================================================
   // RETRY HANDLERS
@@ -686,6 +702,7 @@ export default function OwnerDashboard() {
             customEndDate={customEndDate}
             onCustomStartDateChange={handleCustomStartDateChange}
             onCustomEndDateChange={handleCustomEndDateChange}
+            defaultSingleDate={latestSalesDate}
             selectedCategory={selectedCategory}
             onCategoryChange={setSelectedCategory}
             categoryOptions={availableCategories}

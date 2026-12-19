@@ -31,6 +31,10 @@ import {
   updateShoppingItemStatus,
   type ShoppingHistoryEntry,
 } from '@/lib/services/shopping.service';
+import {
+  FORECAST_HORIZON_OPTIONS,
+  type ForecastHorizonDays,
+} from '@/lib/forecast-horizon';
 
 type ShoppingTab = 'tomorrow' | 'history';
 
@@ -46,6 +50,9 @@ interface ShoppingListProps {
   inventoryData: InventoryItem[];
   onSuccess?: () => void;
   previewMode?: boolean;
+  horizonDays?: ForecastHorizonDays;
+  isRecalculating?: boolean;
+  onHorizonChange?: (days: ForecastHorizonDays) => void;
 }
 
 export default function ShoppingList({
@@ -54,6 +61,9 @@ export default function ShoppingList({
   inventoryData,
   onSuccess,
   previewMode = false,
+  horizonDays = 1,
+  isRecalculating = false,
+  onHorizonChange,
 }: ShoppingListProps) {
   const [itemsState, setItemsState] = useState({
     sourceItems: data.items,
@@ -133,15 +143,20 @@ export default function ShoppingList({
   };
 
   // =========================================================
-  // FORECASTING: RENCANA PERSIAPAN MENU 7 HARI
+  // FORECASTING: RENCANA PERSIAPAN MENU SESUAI RENTANG HARI
   // =========================================================
+
+  const activeForecastDays = (forecastingData?.forecasts ?? []).slice(
+    0,
+    horizonDays,
+  );
 
   const menuPreparations: MenuPreparation[] = [];
 
-  if (forecastingData?.forecasts) {
+  if (activeForecastDays.length > 0) {
     const menuMap = new Map<string, MenuPreparation>();
 
-    forecastingData.forecasts.forEach((day) => {
+    activeForecastDays.forEach((day) => {
       day.items.forEach((item) => {
         if (!item.menuId || !item.menuName) {
           return;
@@ -173,10 +188,9 @@ export default function ShoppingList({
     0,
   );
 
-  const forecastDates =
-    forecastingData?.forecasts
-      .map((day) => day.date)
-      .filter(Boolean) ?? [];
+  const forecastDates = activeForecastDays
+    .map((day) => day.date)
+    .filter(Boolean);
 
   const forecastStartDate = forecastDates.length
     ? forecastDates.reduce((a, b) => (a < b ? a : b))
@@ -324,12 +338,41 @@ export default function ShoppingList({
             <span className="shopping-meta-chip">
               <Utensils size={14} />
               <span>
-                Basis proyeksi: {formatForecastDate(forecastStartDate)} –{' '}
-                {formatForecastDate(forecastEndDate)}
+                Basis proyeksi ({horizonDays} hari):{' '}
+                {forecastStartDate === forecastEndDate
+                  ? formatForecastDate(forecastStartDate)
+                  : `${formatForecastDate(forecastStartDate)} – ${formatForecastDate(forecastEndDate)}`}
               </span>
             </span>
           )}
         </div>
+
+        {onHorizonChange && (
+          <div className="menu-prep-header-actions">
+            {isRecalculating && (
+              <span className="shopping-meta-chip" role="status">
+                Menghitung ulang...
+              </span>
+            )}
+            <select
+              aria-label="Pilih rentang hari kebutuhan belanja"
+              className="menu-prep-day-select"
+              value={horizonDays}
+              disabled={isRecalculating}
+              onChange={(event) =>
+                onHorizonChange(
+                  Number(event.target.value) as ForecastHorizonDays,
+                )
+              }
+            >
+              {FORECAST_HORIZON_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  Kebutuhan: {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* 1. RINGKASAN UTAMA: PROGRES PERSENTASE & STATUS BELANJA */}

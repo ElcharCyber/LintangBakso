@@ -79,6 +79,14 @@ function getDateRange(
   customStartDate: string,
   customEndDate: string,
 ) {
+  if (period === 'single_day') {
+    if (!customStartDate) return {};
+    return {
+      startDate: customStartDate,
+      endDate: customStartDate,
+    };
+  }
+
   if (period === 'custom') {
     if (!customStartDate || !customEndDate) return {};
 
@@ -214,27 +222,36 @@ export default function SalesPage() {
     ).sort((a, b) => a.localeCompare(b, 'id-ID'));
   }, [salesData]);
 
+  const latestSalesDate = useMemo(() => {
+    return (salesData?.sales ?? []).reduce(
+      (latest, sale) => (sale.date > latest ? sale.date : latest),
+      '',
+    );
+  }, [salesData]);
+
   const filteredSalesData = useMemo<SalesData | null>(() => {
     if (!salesData) return null;
 
     let filteredSales = searchedSales;
 
-    if (selectedPeriod === '7days' || selectedPeriod === '30days') {
-      const latestDate = (salesData.sales ?? []).reduce(
-        (latest, sale) =>
-          sale.date > latest ? sale.date : latest,
-        '',
+    if (selectedPeriod === '1day' && latestSalesDate) {
+      filteredSales = searchedSales.filter(
+        (sale) => sale.date === latestSalesDate,
       );
-
-      if (latestDate) {
-        const start = new Date(`${latestDate}T12:00:00+07:00`);
+    } else if (selectedPeriod === 'single_day' && customStartDate) {
+      filteredSales = searchedSales.filter(
+        (sale) => sale.date === customStartDate,
+      );
+    } else if (selectedPeriod === '7days' || selectedPeriod === '30days') {
+      if (latestSalesDate) {
+        const start = new Date(`${latestSalesDate}T12:00:00+07:00`);
         const offsetDays = selectedPeriod === '7days' ? 6 : 29;
         start.setDate(start.getDate() - offsetDays);
         const startDate = getJakartaDate(start);
 
         filteredSales = searchedSales.filter(
           (sale) =>
-            sale.date >= startDate && sale.date <= latestDate,
+            sale.date >= startDate && sale.date <= latestSalesDate,
         );
       }
     }
@@ -253,7 +270,7 @@ export default function SalesPage() {
         ),
       },
     };
-  }, [salesData, searchedSales, selectedPeriod]);
+  }, [salesData, searchedSales, selectedPeriod, latestSalesDate, customStartDate]);
 
   function handlePeriodChange(period: DashboardPeriod) {
     setLoading(true);
@@ -428,6 +445,7 @@ export default function SalesPage() {
             onCustomEndDateChange={
               handleCustomEndDateChange
             }
+            defaultSingleDate={latestSalesDate}
             selectedChannel={selectedChannel}
             onChannelChange={setSelectedChannel}
             selectedPayment={selectedPayment}

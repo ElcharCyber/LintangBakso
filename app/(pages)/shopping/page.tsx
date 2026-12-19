@@ -13,9 +13,20 @@ import type {
   InventoryItem,
 } from '@/lib/types';
 
-import { getShoppingListWithMeta } from '@/lib/services/shopping.service';
+import {
+  getShoppingListWithMeta,
+  recalculateShoppingList,
+} from '@/lib/services/shopping.service';
 import { getOperationalForecasting } from '@/lib/services/forecasting.service';
 import { getInventory } from '@/lib/services/inventory.service';
+import {
+  clampForecastHorizon,
+  readStoredForecastHorizon,
+  readSyncedShoppingHorizon,
+  writeStoredForecastHorizon,
+  writeSyncedShoppingHorizon,
+  type ForecastHorizonDays,
+} from '@/lib/forecast-horizon';
 
 import type { ApiResponseMeta } from '@/lib/api';
 
@@ -35,6 +46,8 @@ export default function ShoppingPage() {
     useState<ApiResponseMeta | undefined>();
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isRecalculating, setIsRecalculating] = useState(false);
+  const [horizonDays, setHorizonDays] = useState<ForecastHorizonDays>(1);
   const [errorMessage, setErrorMessage] = useState('');
   const [forecastError, setForecastError] = useState('');
   const [inventoryError, setInventoryError] = useState('');
@@ -98,12 +111,67 @@ export default function ShoppingPage() {
     }
   }, []);
 
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      void loadShoppingList();
-    }, 0);
+  const handleHorizonChange = useCallback(
+    async (nextDays: ForecastHorizonDays) => {
+      const clamped = clampForecastHorizon(nextDays, 1);
+      setHorizonDays(clamped);
+      writeStoredForecastHorizon(clamped);
+      setIsRecalculating(true);
+      setErrorMessage('');
 
-    return () => window.clearTimeout(timeoutId);
+      try {
+        const result = await recalculateShoppingList(clamped);
+        writeSyncedShoppingHorizon(clamped);
+        if (result?.shoppingData) {
+          setShoppingData(result.shoppingData);
+        } else {
+          await loadShoppingList();
+        }
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : 'Gagal menyesuaikan daftar belanja.',
+        );
+      } finally {
+        setIsRecalculating(false);
+      }
+    },
+    [loadShoppingList],
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    const init = async () => {
+      const storedHorizon = readStoredForecastHorizon(1);
+      const syncedHorizon = readSyncedShoppingHorizon();
+      if (active) {
+        setHorizonDays(storedHorizon);
+      }
+
+      if (syncedHorizon !== storedHorizon) {
+        if (active) setIsRecalculating(true);
+        try {
+          await recalculateShoppingList(storedHorizon);
+          writeSyncedShoppingHorizon(storedHorizon);
+        } catch {
+          // Jika belum ada forecast/penjualan, tetap muat daftar belanja standar
+        } finally {
+          if (active) setIsRecalculating(false);
+        }
+      }
+
+      if (active) {
+        await loadShoppingList();
+      }
+    };
+
+    void init();
+
+    return () => {
+      active = false;
+    };
   }, [loadShoppingList]);
 
   return (
@@ -185,6 +253,9 @@ export default function ShoppingPage() {
                 forecastingData={forecastingData}
                 inventoryData={inventoryData}
                 previewMode={false}
+                horizonDays={horizonDays}
+                isRecalculating={isRecalculating}
+                onHorizonChange={(days) => void handleHorizonChange(days)}
                 onSuccess={() => void loadShoppingList()}
               />
             </>

@@ -9,7 +9,13 @@ import {
 } from '@/lib/menu-categories';
 import type { MenuCategory } from '@/lib/types';
 
-export type DashboardPeriod = 'all' | '7days' | '30days' | 'custom';
+export type DashboardPeriod =
+  | 'all'
+  | '1day'
+  | '7days'
+  | '30days'
+  | 'single_day'
+  | 'custom';
 
 export type SalesChannelFilter = '' | 'dine_in' | 'take_away';
 
@@ -23,6 +29,7 @@ interface DashboardFiltersProps {
   customEndDate: string;
   onCustomStartDateChange: (value: string) => void;
   onCustomEndDateChange: (value: string) => void;
+  defaultSingleDate?: string;
   selectedCategory?: MenuCategory | '';
   onCategoryChange?: (value: MenuCategory | '') => void;
   categoryOptions?: MenuCategory[];
@@ -34,9 +41,11 @@ interface DashboardFiltersProps {
 }
 
 const periods: { label: string; value: DashboardPeriod }[] = [
-  { label: 'Semua Periode', value: 'all' },
+  { label: '1 Hari Terakhir', value: '1day' },
   { label: '7 Hari Terakhir', value: '7days' },
   { label: '1 Bulan Terakhir', value: '30days' },
+  { label: 'Semua Periode', value: 'all' },
+  { label: 'Pilih Tanggal (Per Hari)', value: 'single_day' },
   { label: 'Rentang Tanggal', value: 'custom' },
 ];
 
@@ -50,6 +59,7 @@ function DashboardFiltersForm({
   customEndDate,
   onCustomStartDateChange,
   onCustomEndDateChange,
+  defaultSingleDate = '',
   selectedCategory = '',
   onCategoryChange,
   categoryOptions = DICTIONARY_MENU_CATEGORIES,
@@ -71,14 +81,25 @@ function DashboardFiltersForm({
   const [draftPayment, setDraftPayment] = useState(selectedPayment);
 
   const handlePeriodChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    setDraftPeriod(event.target.value as DashboardPeriod);
+    const nextPeriod = event.target.value as DashboardPeriod;
+    setDraftPeriod(nextPeriod);
+    if (nextPeriod === 'single_day' && !draftStartDate && defaultSingleDate) {
+      setDraftStartDate(defaultSingleDate);
+      setDraftEndDate(defaultSingleDate);
+    }
   };
 
   const handleApply = () => {
+    const effectiveSingleDate = draftStartDate || defaultSingleDate;
     onMenuSearchChange(draftMenuSearch);
     onPeriodChange(draftPeriod);
-    onCustomStartDateChange(draftStartDate);
-    onCustomEndDateChange(draftEndDate);
+    if (draftPeriod === 'single_day') {
+      onCustomStartDateChange(effectiveSingleDate);
+      onCustomEndDateChange(effectiveSingleDate);
+    } else {
+      onCustomStartDateChange(draftStartDate);
+      onCustomEndDateChange(draftEndDate);
+    }
     onCategoryChange?.(draftCategory);
     onChannelChange?.(draftChannel);
     onPaymentChange?.(draftPayment);
@@ -192,6 +213,29 @@ function DashboardFiltersForm({
           </button>
         </div>
       </div>
+
+      {draftPeriod === 'single_day' && (
+        <div className="dashboard-filters-custom-row">
+          <div className="dashboard-filter-field">
+            <label
+              htmlFor="dashboard-single-date"
+              className="dashboard-filter-label"
+            >
+              Pilih Tanggal (1 Hari)
+            </label>
+            <input
+              id="dashboard-single-date"
+              type="date"
+              value={draftStartDate || defaultSingleDate}
+              onChange={(event) => {
+                setDraftStartDate(event.target.value);
+                setDraftEndDate(event.target.value);
+              }}
+              className="dashboard-filter-control"
+            />
+          </div>
+        </div>
+      )}
 
       {draftPeriod === 'custom' && (
         <div className="dashboard-filters-custom-row">

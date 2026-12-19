@@ -1,4 +1,7 @@
 
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -21,16 +24,28 @@ export default function MenuPreparationTable({
   loading,
   error,
 }: MenuPreparationTableProps) {
-  const preparationItems = data?.forecasts[0]?.items ?? [];
+  const forecasts = data?.forecasts ?? [];
+  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+
+  const safeDayIndex =
+    forecasts.length > 0
+      ? Math.min(selectedDayIndex, forecasts.length - 1)
+      : 0;
+  const activeForecast = forecasts[safeDayIndex];
+
+  const preparationItems = [...(activeForecast?.items ?? [])].sort(
+    (a, b) => b.predictedQuantity - a.predictedQuantity,
+  );
 
   const visibleItems = preparationItems.slice(0, 15);
   const remainingItems = Math.max(0, preparationItems.length - 15);
 
-  const preparationDate = data?.forecasts[0]?.date;
+  const preparationDate = activeForecast?.date;
   const hasData = preparationItems.length > 0;
 
   const formattedDate = preparationDate
     ? new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -39,6 +54,13 @@ export default function MenuPreparationTable({
         new Date(`${preparationDate.slice(0, 10)}T00:00:00+07:00`),
       )
     : null;
+
+  const formatShortOptionDate = (isoDate: string) =>
+    new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date(`${isoDate.slice(0, 10)}T00:00:00+07:00`));
 
   const statusLabel = loading
     ? hasData
@@ -52,11 +74,16 @@ export default function MenuPreparationTable({
         ? 'Data Proyeksi'
         : 'Belum Tersedia';
 
+  const headingTitle =
+    safeDayIndex === 0
+      ? 'Proyeksi Besok (H+1)'
+      : `Proyeksi H+${safeDayIndex + 1}`;
+
   return (
     <section className="menu-preparation-card">
       <div className="menu-preparation-header">
         <div>
-          <h2 className="menu-preparation-title">Proyeksi Hari Ini</h2>
+          <h2 className="menu-preparation-title">{headingTitle}</h2>
           {formattedDate && (
             <p className="menu-preparation-description">
               Kebutuhan menu — {formattedDate}
@@ -64,7 +91,27 @@ export default function MenuPreparationTable({
           )}
         </div>
 
-        <span className="menu-preparation-status">{statusLabel}</span>
+        <div className="menu-prep-header-actions">
+          {forecasts.length > 1 && (
+            <select
+              aria-label="Pilih hari proyeksi"
+              className="menu-prep-day-select"
+              value={safeDayIndex}
+              onChange={(event) =>
+                setSelectedDayIndex(Number(event.target.value))
+              }
+            >
+              {forecasts.map((day, idx) => (
+                <option key={day.date} value={idx}>
+                  {idx === 0 ? 'Besok (H+1)' : `H+${idx + 1}`} ·{' '}
+                  {formatShortOptionDate(day.date)}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <span className="menu-preparation-status">{statusLabel}</span>
+        </div>
       </div>
 
       {loading && (

@@ -1,21 +1,29 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { InventoryItem } from '@/lib/types';
+import type { InventoryItem, UserRole } from '@/lib/types';
 import { getInventory } from '@/lib/services/inventory.service';
 import { getOperationalForecasting } from '@/lib/services/forecasting.service';
+import { getCurrentSessionUser } from '@/lib/services/session.service';
 import { createClient } from '@/lib/supabase/client';
 import Sidebar from '@/components/layout/sidebar';
 import Header from '@/components/layout/header';
 import { useSidebar } from '@/hooks/use-sidebar';
 import StockStatus from '@/components/inventory/StockStatus';
-import StockTable from '@/components/inventory/StockTable';
-import StockInputForm from '@/components/inventory/StockInputForm';
+import StockManager from '@/components/inventory/StockManager';
+import BomManager, {
+  type BomRecipeRow,
+} from '@/components/inventory/BomManager';
+
+type InventoryTab = 'stock' | 'bom';
 
 export default function InventoryPage() {
   const { sidebarOpen, toggleSidebar, setSidebarOpen } = useSidebar();
+  const [activeTab, setActiveTab] = useState<InventoryTab>('stock');
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [ingredients, setIngredients] = useState<InventoryItem[]>([]);
   const [menuOptions, setMenuOptions] = useState<{ id: string; name: string }[]>([]);
+  const [recipeRows, setRecipeRows] = useState<BomRecipeRow[]>([]);
   const [menuNamesByIngredient, setMenuNamesByIngredient] = useState<Record<string, string[]>>({});
   const [menuIdsByIngredient, setMenuIdsByIngredient] = useState<Record<string, string[]>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -57,6 +65,13 @@ export default function InventoryPage() {
       }
       setMenuOptions(
         sortedMenus.map((menu) => ({ id: menu.id, name: menu.name.trim() })),
+      );
+      setRecipeRows(
+        (recipeResult.data ?? []).map((row) => ({
+          menuId: row.menu_id,
+          ingredientId: row.ingredient_id,
+          quantityPerPortion: Number(row.quantity_per_portion) || 0,
+        })),
       );
 
       const namesMap: Record<string, Set<string>> = {};
@@ -167,12 +182,34 @@ export default function InventoryPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    void getCurrentSessionUser()
+      .then((user) => {
+        if (active) setUserRole(user.role);
+      })
+      .catch(() => {
+        // Abaikan jika gagal memuat role
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       void loadInventory();
     }, 0);
 
     return () => window.clearTimeout(timeoutId);
   }, [loadInventory]);
+
+  const canManageBom = userRole === 'owner';
+  const effectiveTab: InventoryTab = canManageBom ? activeTab : 'stock';
+  const bomMenuCount = new Set(
+    recipeRows
+      .filter((row) => row.quantityPerPortion > 0)
+      .map((row) => row.menuId),
+  ).size;
 
   return (
     <div className="owner-dashboard">
@@ -183,12 +220,49 @@ export default function InventoryPage() {
 
       <main className="owner-dashboard-main">
         <Header
-          title="Stok Bahan Baku"
-          description="Pantau persediaan dan catat stok fisik bahan baku Bakso Lintang"
+          title={effectiveTab === 'bom' ? 'Resep Menu (BOM)' : 'Stok Bahan Baku'}
+          description={
+            effectiveTab === 'bom'
+              ? 'Kelola rumus takaran bahan baku per porsi untuk setiap menu Bakso Lintang'
+              : 'Pantau persediaan dan catat stok fisik bahan baku Bakso Lintang'
+          }
           onMenuClick={toggleSidebar}
         />
 
         <div className="owner-dashboard-content inventory-page">
+          {canManageBom && (
+            <div className="inventory-page-tabs-row">
+              <div
+                className="shopping-tabs"
+                role="tablist"
+                aria-label="Navigasi Stok dan Resep BOM"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveTab === 'stock'}
+                  className={`shopping-tab ${
+                    effectiveTab === 'stock' ? 'shopping-tab--active' : ''
+                  }`}
+                  onClick={() => setActiveTab('stock')}
+                >
+                  Stok Bahan Baku ({ingredients.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveTab === 'bom'}
+                  className={`shopping-tab ${
+                    effectiveTab === 'bom' ? 'shopping-tab--active' : ''
+                  }`}
+                  onClick={() => setActiveTab('bom')}
+                >
+                  Resep Menu / BOM ({bomMenuCount})
+                </button>
+              </div>
+            </div>
+          )}
+
           {isLoading ? (
             <div className="inventory-feedback">
               Memuat data inventaris...
@@ -203,11 +277,17 @@ export default function InventoryPage() {
                 Coba Lagi
               </button>
             </div>
+          ) : effectiveTab === 'bom' ? (
+            <BomManager
+              ingredients={ingredients}
+              menus={menuOptions}
+              recipeRows={recipeRows}
+              onSuccess={() => void loadInventory()}
+            />
           ) : (
             <div className="inventory-content">
               <StockStatus ingredients={ingredients} />
-              <StockTable ingredients={ingredients} />
-              <StockInputForm
+              <StockManager
                 ingredients={ingredients}
                 menuOptions={menuOptions}
                 menuNamesByIngredient={menuNamesByIngredient}

@@ -133,6 +133,33 @@ export async function deleteShoppingHistoryList(
 }
 
 /**
+ * Menghitung ulang daftar belanja aktif dari proyeksi permintaan + BOM untuk N hari ke depan (1..7).
+ * POST /api/shopping/recalculate
+ */
+export async function recalculateShoppingList(
+  horizonDays: number,
+): Promise<{
+  purchaseListId: string;
+  targetDate: string;
+  endDate: string;
+  horizonDays: number;
+  itemCount: number;
+  shoppingData: ShoppingListData;
+}> {
+  return apiRequest<{
+    purchaseListId: string;
+    targetDate: string;
+    endDate: string;
+    horizonDays: number;
+    itemCount: number;
+    shoppingData: ShoppingListData;
+  }>(`${SHOPPING_ENDPOINT}/recalculate`, {
+    method: 'POST',
+    body: JSON.stringify({ horizonDays }),
+  });
+}
+
+/**
  * Menyelesaikan daftar belanja aktif & memindahkannya ke Riwayat Belanja.
  * POST /api/shopping/complete
  */

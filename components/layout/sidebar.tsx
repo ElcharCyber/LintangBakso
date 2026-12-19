@@ -88,18 +88,21 @@ function writeStoredSidebarRole(nextRole: UserRole | null) {
 
 export default function Sidebar({ isOpen, onClose, userRole }: SidebarProps) {
   const pathname = usePathname();
-  const [role, setRole] = useState<UserRole | null>(() => {
-    if (userRole) {
-      writeStoredSidebarRole(userRole);
-      return userRole;
-    }
-    return readStoredSidebarRole() ?? (isOwnerOnlyPath(pathname) ? 'owner' : null);
-  });
+  // Inisialisasi deterministik agar cocok antara SSR dan hydration client (tanpa Hydration Error).
+  const [role, setRole] = useState<UserRole | null>(
+    () => userRole ?? (isOwnerOnlyPath(pathname) ? 'owner' : null),
+  );
 
   useEffect(() => {
     if (userRole) {
       writeStoredSidebarRole(userRole);
       setRole(userRole);
+      return;
+    }
+
+    const stored = readStoredSidebarRole();
+    if (stored) {
+      setRole(stored);
     }
   }, [userRole]);
 

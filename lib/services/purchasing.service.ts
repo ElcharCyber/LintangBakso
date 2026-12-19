@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDaysToIsoDate } from '@/lib/ai';
 import type { Database } from '@/lib/supabase/database.types';
+import type { PurchaseUnit, ShoppingItem } from '@/lib/types';
 
 export interface GenerateShoppingListInput {
   supabase: SupabaseClient<Database>;
@@ -15,6 +16,7 @@ export interface GenerateShoppingListOutput {
   itemCount: number;
   isStockFallbackZero: boolean;
   fallbacks: string[];
+  items: ShoppingItem[];
 }
 
 export async function generateShoppingListForDate({
@@ -31,7 +33,9 @@ export async function generateShoppingListForDate({
     );
   }
 
-  const [ingredientsRes, recipesRes] = await Promise.all([
+  const prevDate = addDaysToIsoDate(targetDate, -1);
+
+  const [ingredientsRes, recipesRes, latestInputsRes] = await Promise.all([
     supabase
       .from('ingredients')
       .select(
@@ -40,6 +44,11 @@ export async function generateShoppingListForDate({
     supabase
       .from('recipe_items')
       .select('menu_id, ingredient_id, quantity_per_portion'),
+    supabase
+      .from('daily_inventory_inputs')
+      .select('ingredient_id, physical_stock, stock_date, created_at')
+      .order('stock_date', { ascending: false })
+      .order('created_at', { ascending: false }),
   ]);
 
   if (ingredientsRes.error) {
@@ -50,6 +59,11 @@ export async function generateShoppingListForDate({
   if (recipesRes.error) {
     throw new Error(
       `Gagal membaca komposisi resep (BOM): ${recipesRes.error.message}`,
+    );
+  }
+  if (latestInputsRes.error) {
+    throw new Error(
+      `Gagal membaca riwayat stok terbaru: ${latestInputsRes.error.message}`,
     );
   }
 
@@ -76,24 +90,10 @@ export async function generateShoppingListForDate({
     );
   }
 
-  // 2. Ambil sisa stok fisik dari daily_inventory_inputs (targetDate - 1, lalu input terbaru)
-  const prevDate = addDaysToIsoDate(targetDate, -1);
-
-  const { data: prevDayInputs, error: prevDayError } = await supabase
-    .from('daily_inventory_inputs')
-    .select('ingredient_id, physical_stock, created_at')
-    .eq('stock_date', prevDate)
-    .order('created_at', { ascending: false });
-
-  if (prevDayError) {
-    throw new Error(
-      `Gagal membaca input stok malam (${prevDate}): ${prevDayError.message}`,
-    );
-  }
-
+  // 2. Ambil sisa stok fisik terbaru per bahan baku (prioritas prevDate, lalu stok terbaru)
   const stockByIngredient = new Map<string, number>();
-  for (const input of prevDayInputs ?? []) {
-    if (!stockByIngredient.has(input.ingredient_id)) {
+  for (const input of latestInputsRes.data ?? []) {
+    if (input.stock_date === prevDate && !stockByIngredient.has(input.ingredient_id)) {
       stockByIngredient.set(
         input.ingredient_id,
         Number(input.physical_stock) || 0,
@@ -101,27 +101,12 @@ export async function generateShoppingListForDate({
     }
   }
 
-  if (stockByIngredient.size === 0) {
-    const { data: latestInputs, error: latestError } = await supabase
-      .from('daily_inventory_inputs')
-      .select('ingredient_id, physical_stock, stock_date, created_at')
-      .lt('stock_date', targetDate)
-      .order('stock_date', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (latestError) {
-      throw new Error(
-        `Gagal membaca riwayat stok terbaru: ${latestError.message}`,
+  for (const input of latestInputsRes.data ?? []) {
+    if (!stockByIngredient.has(input.ingredient_id)) {
+      stockByIngredient.set(
+        input.ingredient_id,
+        Number(input.physical_stock) || 0,
       );
-    }
-
-    for (const input of latestInputs ?? []) {
-      if (!stockByIngredient.has(input.ingredient_id)) {
-        stockByIngredient.set(
-          input.ingredient_id,
-          Number(input.physical_stock) || 0,
-        );
-      }
     }
   }
 
@@ -222,15 +207,20 @@ export async function generateShoppingListForDate({
     );
   }
 
+  let insertedShoppingItems: ShoppingItem[] = [];
+
   if (itemRows.length > 0) {
     const payload = itemRows.map((row) => ({
       ...row,
       list_id: createdList.id,
     }));
 
-    const { error: itemsInsertError } = await supabase
+    const { data: insertedRows, error: itemsInsertError } = await supabase
       .from('purchase_list_items')
-      .insert(payload);
+      .insert(payload)
+      .select(
+        'id, ingredient_id, gross_requirement, remaining_stock, net_requirement, purchase_quantity, purchase_unit, estimated_subtotal, is_bought',
+      );
 
     if (itemsInsertError) {
       await supabase.from('purchase_lists').delete().eq('id', createdList.id);
@@ -238,6 +228,26 @@ export async function generateShoppingListForDate({
         `Gagal menyimpan item daftar belanja: ${itemsInsertError.message}`,
       );
     }
+
+    insertedShoppingItems = (insertedRows ?? [])
+      .map((row) => {
+        const ingredient = ingredientMap.get(row.ingredient_id);
+        return {
+          id: row.id,
+          ingredientId: row.ingredient_id,
+          ingredientName: ingredient?.name ?? 'Bahan Baku',
+          grossRequirement: Number(row.gross_requirement) || 0,
+          remainingStock: Number(row.remaining_stock) || 0,
+          netRequirement: Number(row.net_requirement) || 0,
+          purchaseQuantity: Number(row.purchase_quantity) || 0,
+          purchaseUnit: (row.purchase_unit ||
+            ingredient?.purchase_unit ||
+            'kg') as PurchaseUnit,
+          estimatedSubtotal: Number(row.estimated_subtotal) || 0,
+          isPurchased: Boolean(row.is_bought),
+        };
+      })
+      .sort((a, b) => a.ingredientName.localeCompare(b.ingredientName, 'id'));
   }
 
   return {
@@ -246,5 +256,6 @@ export async function generateShoppingListForDate({
     itemCount: itemRows.length,
     isStockFallbackZero,
     fallbacks,
+    items: insertedShoppingItems,
   };
 }

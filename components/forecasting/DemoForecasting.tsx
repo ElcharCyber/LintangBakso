@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronRight,
@@ -34,6 +35,15 @@ import {
   MENU_CATEGORY_OPTIONS,
   normalizeMenuName,
 } from '@/lib/menu-categories';
+import {
+  clampForecastHorizon,
+  FORECAST_HORIZON_OPTIONS,
+  readStoredForecastHorizon,
+  writeStoredForecastHorizon,
+  writeSyncedShoppingHorizon,
+  type ForecastHorizonDays,
+} from '@/lib/forecast-horizon';
+import { recalculateShoppingList } from '@/lib/services/shopping.service';
 import { formatCurrency } from '@/lib/utils';
 
 interface ActualForecastRecord {
@@ -133,6 +143,13 @@ export default function DemoForecasting({
   onRefresh,
   actuals = [],
 }: DemoForecastingProps) {
+  const [selectedHorizon, setSelectedHorizon] = useState<ForecastHorizonDays>(7);
+  const [syncingShopping, setSyncingShopping] = useState(false);
+
+  useEffect(() => {
+    setSelectedHorizon(readStoredForecastHorizon(7));
+  }, []);
+  const [noticeText, setNoticeText] = useState('Berhasil menerapkan filter.');
   const [draftMenuSearch, setDraftMenuSearch] = useState('');
   const [draftDetailMetric, setDraftDetailMetric] =
     useState<DetailMetricFilter>('all');
@@ -158,9 +175,14 @@ export default function DemoForecasting({
     return () => window.clearTimeout(timeout);
   }, [filterNotice, filterNoticeVersion]);
 
-  // Seluruh data proyeksi.
+  const activeForecasts = useMemo(
+    () => data.forecasts.slice(0, selectedHorizon),
+    [data.forecasts, selectedHorizon],
+  );
+
+  // Seluruh data proyeksi sesuai horizon hari yang dipilih (1, 2, 3, 5, atau 7 hari ke depan).
   const summary = useMemo(() => {
-    const tableData: ForecastTableRow[] = data.forecasts
+    const tableData: ForecastTableRow[] = activeForecasts
       .flatMap((day) =>
         day.items.map((item) => ({
           ...(item as ExtendedMenuForecast),
@@ -174,7 +196,7 @@ export default function DemoForecasting({
       );
 
     return { tableData };
-  }, [data.forecasts]);
+  }, [activeForecasts]);
 
   // Filter nama menu dan kategori.
   const availableCategoryOptions = useMemo(() => {
@@ -392,11 +414,37 @@ export default function DemoForecasting({
     return sortedEntries;
   }, [filteredActuals, filteredTableData]);
 
+  const handleHorizonChange = async (nextValue: number) => {
+    const nextHorizon = clampForecastHorizon(nextValue, 1);
+    setSelectedHorizon(nextHorizon);
+    writeStoredForecastHorizon(nextHorizon);
+
+    if (data.forecasts.length === 0) return;
+
+    setSyncingShopping(true);
+    try {
+      await recalculateShoppingList(nextHorizon);
+      writeSyncedShoppingHorizon(nextHorizon);
+      setNoticeText(
+        nextHorizon === 1
+          ? 'Proyeksi & Smart Belanja otomatis disesuaikan untuk besok (1 hari).'
+          : `Proyeksi & Smart Belanja otomatis disesuaikan untuk ${nextHorizon} hari ke depan.`,
+      );
+      setFilterNotice(true);
+      setFilterNoticeVersion((version) => version + 1);
+    } catch {
+      // Tetap perbarui tampilan Proyeksi Demand meski recalculation gagal
+    } finally {
+      setSyncingShopping(false);
+    }
+  };
+
   const applyFilters = () => {
     setMenuSearch(draftMenuSearch);
     setDetailMetric(draftDetailMetric);
     setSelectedCategory(draftCategory);
 
+    setNoticeText('Berhasil menerapkan filter.');
     setFilterNotice(true);
     setFilterNoticeVersion((version) => version + 1);
   };
@@ -410,11 +458,15 @@ export default function DemoForecasting({
     setDetailMetric('all');
     setSelectedCategory('all');
 
+    setNoticeText('Filter berhasil direset.');
     setFilterNotice(true);
     setFilterNoticeVersion((version) => version + 1);
+    void handleHorizonChange(7);
   };
 
-  const periodLabel = getPeriodLabel(data.forecasts);
+  const periodLabel = getPeriodLabel(activeForecasts);
+  const activeHorizonDays =
+    activeForecasts.length > 0 ? activeForecasts.length : selectedHorizon;
   const hasForecast = filteredTableData.length > 0;
   const hasActual = filteredActuals.length > 0;
 
@@ -426,14 +478,44 @@ export default function DemoForecasting({
   const activeMenuCount = groupedMenuForecasts.filter(
     (menu) => menu.totalQuantity > 0,
   ).length;
+  const topMenuInHorizon = groupedMenuForecasts[0] ?? null;
 
-  // Empat kartu ringkasan KPI setelah filter.
+  // Hari puncak pada horizon penuh (7 hari) sebagai referensi saat pengguna memilih 1 hari (Besok).
+  const fullWeekPeakDay = useMemo(() => {
+    const normalizedSearch = normalizeMenuName(menuSearch);
+    let best: { date: string; quantity: number } | null = null;
+
+    for (const day of data.forecasts) {
+      let dayQty = 0;
+      for (const item of day.items) {
+        const menuKey = normalizeMenuName(item.menuName);
+        const category = getMenuCategory(item.menuName);
+        if (normalizedSearch && !menuKey.includes(normalizedSearch)) continue;
+        if (selectedCategory !== 'all' && category !== selectedCategory) {
+          continue;
+        }
+        dayQty += Number(item.predictedQuantity) || 0;
+      }
+
+      if (!best || dayQty > best.quantity) {
+        best = { date: day.date.slice(0, 10), quantity: dayQty };
+      }
+    }
+
+    return best && best.quantity > 0 ? best : null;
+  }, [data.forecasts, menuSearch, selectedCategory]);
+
+  const isSingleDayView = activeHorizonDays === 1;
+
+  // Empat kartu ringkasan KPI setelah filter (adaptif untuk tampilan 1 hari vs multi-hari).
   const cards = [
     {
       title: 'Total Permintaan',
       value: `${numberFormat(filteredSummary.totalQuantity)} porsi`,
       description: hasForecast
-        ? `Akumulasi proyeksi ${data.periodDays} hari ke depan`
+        ? isSingleDayView
+          ? 'Proyeksi permintaan besok (H+1)'
+          : `Akumulasi proyeksi ${activeHorizonDays} hari ke depan`
         : 'Belum ada data sesuai filter',
       icon: ChartNoAxesCombined,
     },
@@ -444,27 +526,49 @@ export default function DemoForecasting({
         ? 'Belum ada estimasi omzet'
         : isFallback
           ? 'Estimasi simulasi fallback'
-          : 'Proyeksi pendapatan periode aktif',
+          : isSingleDayView
+            ? 'Proyeksi pendapatan besok (H+1)'
+            : 'Proyeksi pendapatan periode aktif',
       icon: TrendingUp,
     },
-    {
-      title: 'Hari Puncak',
-      value: filteredSummary.peakDay
-        ? formatDate(filteredSummary.peakDay.date, true)
-        : '—',
-      description: filteredSummary.peakDay
-        ? `${numberFormat(filteredSummary.peakDay.quantity)} porsi diproyeksikan`
-        : 'Data belum tersedia',
-      icon: CalendarDays,
-    },
-    {
-      title: 'Rata-rata Harian',
-      value: hasForecast ? `${numberFormat(avgDailyPortions)} porsi` : '—',
-      description: hasForecast
-        ? `${activeMenuCount} menu aktif terproyeksi`
-        : 'Belum ada data harian',
-      icon: ChartNoAxesCombined,
-    },
+    isSingleDayView
+      ? {
+          title: 'Menu Terlaris Besok',
+          value: topMenuInHorizon ? topMenuInHorizon.menuName : '—',
+          description: topMenuInHorizon
+            ? `${numberFormat(topMenuInHorizon.totalQuantity)} porsi diproyeksikan besok`
+            : 'Data belum tersedia',
+          icon: Award,
+        }
+      : {
+          title: 'Hari Puncak',
+          value: filteredSummary.peakDay
+            ? formatDate(filteredSummary.peakDay.date, true)
+            : '—',
+          description: filteredSummary.peakDay
+            ? `${numberFormat(filteredSummary.peakDay.quantity)} porsi diproyeksikan`
+            : 'Data belum tersedia',
+          icon: CalendarDays,
+        },
+    isSingleDayView
+      ? {
+          title: `Hari Puncak (${data.forecasts.length || 7} Hari)`,
+          value: fullWeekPeakDay
+            ? formatDate(fullWeekPeakDay.date, true)
+            : '—',
+          description: fullWeekPeakDay
+            ? `${numberFormat(fullWeekPeakDay.quantity)} porsi diproyeksikan`
+            : 'Data belum tersedia',
+          icon: CalendarDays,
+        }
+      : {
+          title: 'Rata-rata Harian',
+          value: hasForecast ? `${numberFormat(avgDailyPortions)} porsi` : '—',
+          description: hasForecast
+            ? `${activeMenuCount} menu aktif terproyeksi`
+            : 'Belum ada data harian',
+          icon: ChartNoAxesCombined,
+        },
   ];
 
   return (
@@ -498,7 +602,7 @@ export default function DemoForecasting({
 
       {filterNotice && (
         <div className="forecast-filter-notice" role="status">
-          Berhasil menerapkan filter.
+          {noticeText}
         </div>
       )}
 
@@ -626,6 +730,22 @@ export default function DemoForecasting({
                 Penjualan aktual dibandingkan proyeksi permintaan.
               </p>
             </div>
+
+            <select
+              aria-label="Pilih rentang hari proyeksi demand"
+              className="menu-prep-day-select"
+              value={selectedHorizon}
+              disabled={syncingShopping}
+              onChange={(event) =>
+                void handleHorizonChange(Number(event.target.value))
+              }
+            >
+              {FORECAST_HORIZON_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="forecast-chart">
@@ -727,6 +847,22 @@ export default function DemoForecasting({
                 Perbandingan omzet aktual dan estimasi omzet proyeksi.
               </p>
             </div>
+
+            <select
+              aria-label="Pilih rentang hari tren estimasi omzet"
+              className="menu-prep-day-select"
+              value={selectedHorizon}
+              disabled={syncingShopping}
+              onChange={(event) =>
+                void handleHorizonChange(Number(event.target.value))
+              }
+            >
+              {FORECAST_HORIZON_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="forecast-chart">
@@ -757,6 +893,7 @@ export default function DemoForecasting({
                   />
 
                   <YAxis
+                    width={76}
                     tick={{ fill: '#64748B', fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
